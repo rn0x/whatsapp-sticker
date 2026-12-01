@@ -331,8 +331,14 @@ author:
 user.sticker_name  ──set──► used
         │ unset
         ▼
-group.sticker_name ──set──► used
+group.sticker_name ──set──► used (groups only)
         │ unset
+        ▼
+member display name (notifyName/pushname) ──available──► used
+        │ unavailable
+        ▼
+bot display name (info.pushname/me.name) ──available──► used for author only
+        │ unavailable
         ▼
 settings["sticker.default_name"] or DEFAULT_STICKER_NAME
 ```
@@ -341,6 +347,10 @@ settings["sticker.default_name"] or DEFAULT_STICKER_NAME
 - Group rights are only considered in group chats.
 - `#rights default` clears the caller's personal rights, falling back to group
   or global values.
+- When no user or group override is set, the bot uses the **member's display name**
+  (`notifyName`, `notify`, `pushname` from the message) as the default pack name,
+  and the **bot's display name** (`info.pushname`, `me.name`) as the default author.
+  Both fall back to `.env` values when unavailable.
 - Text is NFKC-normalised, control/bidi characters and newlines are collapsed
   to spaces, and the result is capped at `MAX_RIGHTS_LENGTH` code points.
 

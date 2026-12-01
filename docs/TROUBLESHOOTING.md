@@ -48,6 +48,40 @@ audio track from common containers/codecs (MP3, WAV, AAC/MP4, OGG, WebM).
 A normal video or `#sticker` on a video is an animated sticker **without audio**.
 Use `#audio` to request the sound-sticker path.
 
+### Sound sticker plays for some videos but not others
+
+If the sticker appears and animates but tapping it shows
+"تعذر تشغيل صوت الملصق" (cannot play sticker sound), this is a
+**client-side AB flag issue**, not a bug in the bot. WhatsApp gates sound
+sticker playback behind three internal flags:
+
+```
+isSoundStickerConsumptionEnabled()   — must be true
+isSoundStickerCreationEnabled()      — must be true
+isSoundStickerPlaybackEnabled()      — must be true
+```
+
+The bot patches all three to `true` on its own WhatsApp Web page so it can send
+sound stickers. The **recipient's device** runs its own checks based on their
+WhatsApp version, account A/B test assignment, and platform. If
+`isSoundStickerPlaybackEnabled()` returns false for them, the sticker renders as
+a normal animated sticker with no playable audio.
+
+Why only some videos fail:
+
+- The sticker payload is identical regardless of source video, so every sound
+  sticker has the same structural validity.
+- Some recipients have the AB flag enabled and hear the audio; others do not.
+- The flag rollout is gradual. A video that worked last week may show the error
+  today if WhatsApp updated and changed the recipient's experiment bucket — and
+  vice versa.
+- Older WhatsApp versions simply lack the playback code path entirely.
+
+**What to tell users:** update to the latest WhatsApp version. If the sticker
+still doesn't play on their phone, their account hasn't been rolled out yet and
+will work automatically once WhatsApp enables the feature for them. There is no
+code change we can make on the bot side to force playback on their device.
+
 To disable the experimental bridge entirely:
 
 ```dotenv
