@@ -152,9 +152,16 @@ async function convertWithSharp(inputPath, outputPath, { config, animated, metad
   return { frames };
 }
 
-async function convertWithFfmpeg(inputPath, outputPath, { config, profile, animated, crop = false }) {
+async function convertWithFfmpeg(
+  inputPath,
+  outputPath,
+  { config, profile, animated, crop = false, maxDurationSec = null },
+) {
   const { dimension, quality, fps } = profile;
-  const duration = config.sticker.maxDurationSec;
+  const duration =
+    Number.isFinite(maxDurationSec) && maxDurationSec > 0
+      ? maxDurationSec
+      : config.sticker.maxDurationSec;
   const maxFrames = config.sticker.maxFrames;
   // Videos are center-cropped to a square so tall/wide videos fill the sticker
   // instead of getting transparent (often rendered as black) letterbox bars.
@@ -208,6 +215,10 @@ async function convertWithFfmpeg(inputPath, outputPath, { config, profile, anima
 export async function convertToSticker(inputPath, outputPath, options) {
   const { config, signal, logger, declaredMime } = options;
   const staticOutput = Boolean(options.static);
+  const maxDurationSec =
+    Number.isFinite(options.maxDurationSec) && options.maxDurationSec > 0
+      ? options.maxDurationSec
+      : config.sticker.maxDurationSec;
   const stat = await statSafe(inputPath);
   if (!stat?.isFile()) throw new CorruptMediaError('Input file is missing');
   assertInputSize(stat.size, config);
@@ -242,6 +253,7 @@ export async function convertToSticker(inputPath, outputPath, options) {
             profile,
             animated: true,
             crop: cropVideo,
+            maxDurationSec,
           });
         } else {
           try {
@@ -258,6 +270,7 @@ export async function convertToSticker(inputPath, outputPath, options) {
               profile,
               animated: true,
               crop: cropVideo,
+              maxDurationSec,
             });
           }
         }
@@ -268,6 +281,7 @@ export async function convertToSticker(inputPath, outputPath, options) {
           profile,
           animated: false,
           crop: cropVideo,
+          maxDurationSec,
         });
       } else {
         await convertWithSharp(inputPath, outputPath, {

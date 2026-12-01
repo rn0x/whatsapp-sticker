@@ -35,7 +35,7 @@ function recordingSender({ failSound = false } = {}) {
   };
 }
 
-async function makeVideoWithAudio(filePath) {
+async function makeVideoWithAudio(filePath, durationSec = 1) {
   const result = spawnSync(
     ffmpegPath,
     [
@@ -46,11 +46,11 @@ async function makeVideoWithAudio(filePath) {
       '-f',
       'lavfi',
       '-i',
-      'color=c=red:s=320x320:d=1',
+      `color=c=red:s=320x320:d=${durationSec}`,
       '-f',
       'lavfi',
       '-i',
-      'sine=frequency=440:duration=1',
+      `sine=frequency=440:duration=${durationSec}`,
       '-shortest',
       '-c:v',
       'libx264',
@@ -114,13 +114,13 @@ function fakeMediaClient(filePath, mimetype) {
   };
 }
 
-async function prepareVideoAudioCase({ sender, audioService }) {
+async function prepareVideoAudioCase({ sender, audioService, durationSec = 1 }) {
   const ctx = await createTestDb({
     users: ['video-audio@c.us'],
     chats: [['video-audio-chat@c.us', 'private', 'AUTO']],
   });
   const videoPath = path.join(ctx.dir, 'source.mp4');
-  await makeVideoWithAudio(videoPath);
+  await makeVideoWithAudio(videoPath, durationSec);
   const service = {
     isReady: () => true,
     getBotWid: () => 'bot@c.us',
@@ -214,6 +214,30 @@ test('#audio on a video sends one embedded sound sticker when the bridge works',
     assert.equal(frame.info.height, ctx.config.sticker.dimension);
     assert.equal(frame.data[3], 255, 'the first frame must be opaque (no letterbox bars)');
     assert.ok(frame.data[0] > 0, 'the first frame must not be black');
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('#audio on a long video matches the animated cover duration to the audio', { timeout: 120_000 }, async () => {
+  const sender = recordingSender();
+  const audioService = embeddedAudioService();
+  const durationSec = 8;
+  const { ctx, worker, stickerJob } = await prepareVideoAudioCase({
+    sender,
+    audioService,
+    durationSec,
+  });
+  try {
+    const result = await worker(stickerJob, { signal: new AbortController().signal });
+    assert.equal(result.mode, 'embedded');
+    assert.equal(sender.calls.sound, 1);
+    const cover = await sharp(sender.calls.soundStickerPath, { animated: true }).metadata();
+    const totalMs = (cover.delay ?? []).reduce((sum, delay) => sum + Number(delay || 0), 0);
+    assert.ok(totalMs >= 7_500, `cover ${totalMs}ms should match the ${durationSec}s audio`);
+    assert.ok(totalMs <= 8_500, `cover ${totalMs}ms should match the ${durationSec}s audio`);
+    assert.equal(cover.pageHeight, ctx.config.sticker.dimension);
+    assert.equal(audioService.state.successes, 1);
   } finally {
     await ctx.cleanup();
   }

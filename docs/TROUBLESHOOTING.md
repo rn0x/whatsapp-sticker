@@ -37,7 +37,9 @@ This is the most important caveat in the project.
   512×512 cover that is center-cropped to a square; if the cover is too large,
   the pipeline retries at a lower quality/dimension. Cropping prevents the
   transparent (often rendered as black) letterbox bars that tall or wide videos
-  used to get.
+  used to get. The animated cover is generated for the same duration as the
+  extracted audio (up to the audio limit), so a 9 s audio does not loop a 6 s
+  video cover.
 - Success is only reported after the outgoing message reaches `ack >= 1` and
   still has its `stickerAudio` metadata. An uncertain send is not retried.
 

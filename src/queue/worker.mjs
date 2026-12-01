@@ -269,13 +269,20 @@ export function createJobWorker({
     return { sourcePath, bytes: stat.size, mime: payload.sourceMime };
   }
 
-  async function buildStickerOutput(job, payload, ctx, source, { static: staticOutput = false } = {}) {
+  async function buildStickerOutput(
+    job,
+    payload,
+    ctx,
+    source,
+    { static: staticOutput = false, maxDurationSec = config.sticker.maxDurationSec } = {},
+  ) {
     const cacheKey = stickerCacheKey(payload.sourceSha256, {
       dimension: config.sticker.dimension,
       quality: config.sticker.quality,
-      // Bump when the conversion behavior changes (v3 adds square center-crop
-      // for videos and animated sound-sticker covers).
-      version: staticOutput ? 4 : 3,
+      // v5/v6: square center-crop, animated sound-sticker covers, and a cover
+      // duration matched to the extracted audio.
+      version: staticOutput ? 6 : 5,
+      duration: maxDurationSec,
     });
     const cachedOutput = repos.mediaCache.get(cacheKey);
     let outputPath = cachedOutput?.path ?? safeJoin(config.paths.mediaDir, 'stickers', `${cacheKey}.webp`);
@@ -292,6 +299,7 @@ export function createJobWorker({
           logger,
           declaredMime: payload.sourceMime,
           static: staticOutput,
+          maxDurationSec,
         });
         outputPath = safeJoin(config.paths.mediaDir, 'stickers', `${cacheKey}.webp`);
         await fs.mkdir(path.dirname(outputPath), { recursive: true });
@@ -525,15 +533,8 @@ export function createJobWorker({
 
       let result;
       if (payload.sourceKind === 'video_audio') {
-        // Use an animated cover so the video remains visible and moves like a
-        // normal video sticker. The pipeline center-crops videos to a square,
-        // which prevents transparent/black letterbox bars on tall or wide
-        // videos and avoids a black-looking sticker.
-        const output = await buildStickerOutput(job, payload, ctx, source);
-        cacheKey = output.cacheKey;
-        repos.mediaCache.acquire(cacheKey);
-        outputAcquired = true;
-
+        // Extract the audio first so the animated cover can use the same
+        // duration. Otherwise a 6s cover loops while a 9s audio keeps playing.
         const audioPath = safeJoin(dir, 'audio.ogg');
         const audio = await extractAudio(source.sourcePath, audioPath, {
           config,
@@ -542,6 +543,22 @@ export function createJobWorker({
           userMessage:
             'تعذّر استخراج الصوت من الفيديو. تأكد من أن الفيديو يحتوي على مسار صوتي.',
         });
+        const coverDuration =
+          Number.isFinite(audio.duration) && audio.duration > 0
+            ? Math.min(audio.duration, config.features.audioMaxDurationSec)
+            : config.features.audioMaxDurationSec;
+
+        // Use an animated cover so the video remains visible and moves like a
+        // normal video sticker. The pipeline center-crops videos to a square,
+        // which prevents transparent/black letterbox bars on tall or wide
+        // videos and avoids a black-looking sticker.
+        const output = await buildStickerOutput(job, payload, ctx, source, {
+          maxDurationSec: coverDuration,
+        });
+        cacheKey = output.cacheKey;
+        repos.mediaCache.acquire(cacheKey);
+        outputAcquired = true;
+
         result = await sendEmbeddedSoundSticker(job, payload, {
           rights,
           stickerPath: output.outputPath,

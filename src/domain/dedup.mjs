@@ -10,8 +10,11 @@ export function buildIdempotencyKey(kind, parts) {
   return sha256Hex([kind, ...parts.map((part) => String(part ?? ''))].join('|'));
 }
 
-export function stickerCacheKey(sourceSha256, { dimension, quality, version = 1 }) {
-  return sha256Hex(`sticker|${version}|${sourceSha256}|${dimension}|${quality}`);
+export function stickerCacheKey(sourceSha256, { dimension, quality, version = 1, duration = null }) {
+  // The duration matters for sound stickers: their animated cover must match
+  // the extracted audio instead of being capped at the normal sticker limit.
+  const durationKey = duration == null ? '' : Number(duration).toFixed(3);
+  return sha256Hex(`sticker|${version}|${sourceSha256}|${dimension}|${quality}|${durationKey}`);
 }
 
 export function audioCacheKey(sourceSha256, { version = 1 }) {

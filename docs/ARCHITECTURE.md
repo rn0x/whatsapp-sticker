@@ -276,12 +276,15 @@ comes from SHA-256 and the media cache.
 
 ### Output
 
-- 512×512 by default, `contain` fit with a transparent pad; no stretching.
+- 512×512 by default: images and GIFs use `contain` with a transparent pad;
+  videos are center-cropped to a square. No stretching.
 - Static images: sharp, `rotate()` for EXIF orientation, WebP quality 80.
 - Animated GIF/WebP: sharp with `animated: true`, frames limited by duration and
   `STICKER_MAX_FRAMES`.
-- Video: ffmpeg (via `ffmpeg-static`) with transparent scale+pad, fps cap,
-  max duration, max frames, libwebp output.
+- Video: ffmpeg (via `ffmpeg-static`) with square center-crop, fps cap, max
+  duration, max frames, libwebp output. Explicit `#audio` uses an animated cover
+  generated for the same duration as the extracted audio (up to the audio
+  limit), so the cover does not loop while longer audio is still playing.
 - If output exceeds `STICKER_MAX_BYTES` (1 MB), up to
   `STICKER_CONVERSION_ATTEMPTS` profiles are tried: lower quality, then lower
   fps, then 384 px on the last attempt.

@@ -80,8 +80,11 @@ message, either attached to the command message or quoted in a reply.
 
 `whatsapp-web.js@1.34.8` has no official `stickerAudio` option, so the bot uses
 an experimental internal WhatsApp Web bridge when available. `#audio` uploads
-the extracted Opus/OGG audio and attaches it to the sticker in a single message.
-There is **no** sticker-plus-voice-note fallback:
+the extracted Opus/OGG audio and attaches it to an animated sticker cover in a
+single message. The cover is center-cropped to a square and generated for the
+same duration as the extracted audio (up to the audio limit), so it does not
+loop while the audio is still playing. There is **no** sticker-plus-voice-note
+fallback:
 
 | Input | Result |
 |---|---|
