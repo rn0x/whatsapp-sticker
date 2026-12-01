@@ -10,6 +10,7 @@ import {
   isAudioMedia,
   parseCommand,
 } from './triggers.mjs';
+import { clientBotName, messageSenderName } from './identity.mjs';
 
 function normalizeNumber(value) {
   return String(value ?? '')
@@ -166,6 +167,9 @@ export function createRouter({ service, repos, queue, sender, config, logger }) 
       quotedMessage && (quotedMessage.fromMe || quotedMessage.author === botWid),
     );
 
+    const memberName = messageSenderName(message);
+    const botName = clientBotName(service.getClient());
+
     const processable = shouldProcess({
       mode: chat.mode,
       hasCommand: Boolean(command),
@@ -277,6 +281,8 @@ export function createRouter({ service, repos, queue, sender, config, logger }) 
         config,
         logger,
         version: '1.0.0',
+        memberName,
+        botName,
       };
       try {
         const result = await dispatchCommand(ctx);
@@ -312,6 +318,8 @@ export function createRouter({ service, repos, queue, sender, config, logger }) 
           chatWaId,
           userWaId,
           quotedMessageId: requestId,
+          memberName,
+          botName,
         },
       });
       if (created) {

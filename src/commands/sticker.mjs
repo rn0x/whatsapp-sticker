@@ -41,6 +41,8 @@ export async function stickerCommand(ctx) {
       chatWaId: ctx.chatWaId,
       userWaId: ctx.userWaId,
       quotedMessageId: requestId,
+      memberName: ctx.memberName ?? null,
+      botName: ctx.botName ?? null,
     },
   });
 

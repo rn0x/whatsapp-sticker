@@ -5,6 +5,7 @@ import { reserveQuota, consumeQuota, releaseQuota } from '../domain/quota.mjs';
 import { resolveRights } from '../domain/settings.mjs';
 import { stickerCacheKey } from '../domain/dedup.mjs';
 import { isAudioRequested } from '../domain/audio-requests.mjs';
+import { clientBotName, contactDisplayName } from '../whatsapp/identity.mjs';
 import { sleep } from '../util/clock.mjs';
 import { convertToSticker, detectMediaType } from '../sticker/pipeline.mjs';
 import { extractAudio } from '../sticker/audio-sticker.mjs';
@@ -220,6 +221,8 @@ export function createJobWorker({
           quotedMessageId: payload.quotedMessageId ?? payload.requestMessageId,
           skipRateLimit: Boolean(payload.skipRateLimit),
           automatic,
+          memberName: payload.memberName ?? null,
+          botName: payload.botName ?? null,
         },
       });
       return {
@@ -234,10 +237,48 @@ export function createJobWorker({
     }
   }
 
-  async function resolveJobRights(job) {
+  async function resolveMemberName(payload) {
+    if (payload?.memberName) return payload.memberName;
+    try {
+      const client = service.getClient();
+      if (typeof client?.getContactById !== 'function' || !payload?.userWaId) return null;
+      const contact = await client.getContactById(payload.userWaId);
+      return contactDisplayName(contact);
+    } catch (error) {
+      logger.debug(
+        { err: error.message, user_id: payload?.userWaId },
+        'failed to resolve member display name',
+      );
+      return null;
+    }
+  }
+
+  function resolveBotName(payload) {
+    try {
+      return (
+        service.getBotName?.() ??
+        clientBotName(service.getClient?.()) ??
+        payload?.botName ??
+        null
+      );
+    } catch (error) {
+      logger.debug({ err: error.message }, 'failed to resolve bot display name');
+      return payload?.botName ?? null;
+    }
+  }
+
+  async function resolveJobRights(job, payload) {
     const user = repos.users.getById(job.user_id);
     const chat = repos.chats.getById(job.chat_id);
-    return resolveRights({ user, chat, settings: repos.settings, config });
+    const memberName = await resolveMemberName(payload);
+    return resolveRights({
+      user,
+      chat,
+      settings: repos.settings,
+      config,
+      memberName,
+      botName: resolveBotName(payload),
+    });
   }
 
   async function sourceForJob(payload) {
@@ -364,7 +405,7 @@ export function createJobWorker({
     try {
       const source = await sourceForJob(payload);
       sourceAcquired = true;
-      const rights = await resolveJobRights(job);
+      const rights = await resolveJobRights(job, payload);
       const output = await buildStickerOutput(job, payload, ctx, source);
 
       if (automaticVideo && isAudioRequested(payload.chatWaId, payload.requestMessageId)) {
@@ -518,7 +559,7 @@ export function createJobWorker({
     try {
       const source = await sourceForJob(payload);
       sourceAcquired = true;
-      const rights = await resolveJobRights(job);
+      const rights = await resolveJobRights(job, payload);
 
       // Protect against a repeated request for the same media (for example a
       // WhatsApp message redelivery or the user sending the same video twice).

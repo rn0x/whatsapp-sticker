@@ -188,6 +188,18 @@ export class WhatsAppService {
     return wid ? wid.split('@')[0] : null;
   }
 
+  getBotName() {
+    const info = this.client?.info;
+    return (
+      info?.pushname ??
+      info?.me?.pushname ??
+      info?.me?.name ??
+      info?.me?.verifiedName ??
+      info?.name ??
+      null
+    );
+  }
+
   isReady() {
     if (!this.ready || !this.client) return false;
     const browser = this.client.pupBrowser;

@@ -13,6 +13,8 @@ export async function rightsCommand(ctx) {
       chat: ctx.chat,
       settings: ctx.repos.settings,
       config: ctx.config,
+      memberName: ctx.memberName ?? null,
+      botName: ctx.botName ?? null,
     });
     const described = describeRights(rights);
     replyText(
@@ -29,6 +31,8 @@ export async function rightsCommand(ctx) {
     chat: ctx.chat,
     settings: ctx.repos.settings,
     config: ctx.config,
+    memberName: ctx.memberName ?? null,
+    botName: ctx.botName ?? null,
   });
   const described = describeRights(rights);
   const global = getGlobalRights({ settings: ctx.repos.settings, config: ctx.config });

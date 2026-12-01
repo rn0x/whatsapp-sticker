@@ -43,7 +43,9 @@ export function describeRights(rights) {
   const sourceLabel = (source) => {
     if (source === 'user') return 'شخصي';
     if (source === 'group') return 'المجموعة';
-    return 'عام';
+    if (source === 'member') return 'العضو';
+    if (source === 'bot') return 'البوت';
+    return 'الاحتياطي';
   };
   return {
     name: `${rights.name.value} (${sourceLabel(rights.name.source)})`,

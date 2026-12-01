@@ -19,19 +19,41 @@ export function getGlobalRights({ settings, config }) {
   };
 }
 
-export function resolveRights({ user, chat, settings, config }) {
+export function resolveRights({
+  user,
+  chat,
+  settings,
+  config,
+  memberName = null,
+  botName = null,
+}) {
   const global = getGlobalRights({ settings, config });
   const isGroup = chat?.type === 'group';
+  const memberDefault = sanitizeRightsText(memberName, config.rights.maxLength);
+  const botDefault = sanitizeRightsText(botName, config.rights.maxLength);
 
-  const pick = (userValue, groupValue, globalValue) => {
+  const pick = (userValue, groupValue, dynamicValue, dynamicSource, globalValue) => {
     if (userValue) return { value: userValue, source: 'user' };
     if (isGroup && groupValue) return { value: groupValue, source: 'group' };
+    if (dynamicValue) return { value: dynamicValue, source: dynamicSource };
     return { value: globalValue, source: 'global' };
   };
 
   return {
-    name: pick(user?.sticker_name, chat?.sticker_name, global.name),
-    author: pick(user?.sticker_author, chat?.sticker_author, global.author),
+    name: pick(
+      user?.sticker_name,
+      chat?.sticker_name,
+      memberDefault,
+      'member',
+      global.name,
+    ),
+    author: pick(
+      user?.sticker_author,
+      chat?.sticker_author,
+      botDefault,
+      'bot',
+      global.author,
+    ),
     categories: global.categories,
   };
 }
