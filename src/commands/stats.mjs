@@ -10,6 +10,7 @@ export async function statsCommand(ctx) {
   const stats = ctx.queue.stats();
   const quota = ctx.repos.quota.totals();
   const media = ctx.repos.mediaCache.totals();
+  const nsfwPending = ctx.repos.nsfwReviews.countPending();
   const dead = ctx.repos.jobs.listDead(5);
   const uptime = process.uptime();
   const hours = Math.floor(uptime / 3600);
@@ -22,6 +23,7 @@ export async function statsCommand(ctx) {
     `مكتملة: ${stats.succeeded} | ميتة: ${stats.dead}`,
     `الحصص النشطة: ${quota.reserved} محجوزة / ${quota.consumed} مستهلكة`,
     `كاش الوسائط: ${media.n} ملفات (${(Number(media.bytes) / (1024 * 1024)).toFixed(1)} MB)`,
+    `مراجعات NSFW المعلقة: ${nsfwPending}`,
     `زمن التشغيل: ${hours}h ${minutes}m`,
     `النسخة: ${ctx.version ?? 'unknown'}`,
   ];

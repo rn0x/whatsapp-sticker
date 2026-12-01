@@ -10,6 +10,7 @@ import { sleep } from '../util/clock.mjs';
 import { convertToSticker, detectMediaType } from '../sticker/pipeline.mjs';
 import { extractAudio } from '../sticker/audio-sticker.mjs';
 import { SOUND_STICKER_AUDIO_MIME } from '../sticker/sound-sticker.mjs';
+import { screenSource, releasePayloadPin } from '../nsfw/reviews.mjs';
 import {
   isAppError,
   AudioStickerError,
@@ -42,6 +43,8 @@ function payloadOf(job) {
 // sound sticker.
 const AUTO_VIDEO_AUDIO_GRACE_MS = 3_000;
 const EXPLICIT_AUDIO_DEDUPE_MS = 30_000;
+const NSFW_HELD_MESSAGE =
+  '🛑 تم إيقاف هذا المحتوى للمراجعة، ولن يتم إنشاء الملصق الآن. سيراجعه مشرف البوت.';
 
 function isAudioPayload(payload) {
   return (
@@ -61,6 +64,7 @@ export function createJobWorker({
   logger,
   audioService,
   cooldown,
+  nsfwService,
 }) {
   async function notifyUser(job, payload, text, suffix = 'error') {
     try {
@@ -400,11 +404,35 @@ export function createJobWorker({
     let sourceAcquired = false;
     let outputAcquired = false;
     let quotaConsumed = false;
+    let jobFinished = false;
     let cacheKey = null;
 
     try {
       const source = await sourceForJob(payload);
       sourceAcquired = true;
+
+      const screening = await screenSource({
+        nsfwService,
+        repos,
+        queue,
+        config,
+        logger,
+        job,
+        payload,
+        source,
+        signal: ctx.signal,
+      });
+      if (screening.blocked) {
+        await notifyUser(job, payload, NSFW_HELD_MESSAGE, 'nsfw-held');
+        return {
+          blocked: 'nsfw',
+          reviewId: screening.review.id,
+          reviewShortId: screening.review.short_id,
+          score: screening.score,
+          frames: screening.frames,
+        };
+      }
+
       const rights = await resolveJobRights(job, payload);
       const output = await buildStickerOutput(job, payload, ctx, source);
 
@@ -413,6 +441,7 @@ export function createJobWorker({
           { job_id: job.id, source: payload.requestMessageId },
           'automatic sticker send cancelled because an explicit audio sticker was requested',
         );
+        jobFinished = true;
         return { skipped: 'explicit-audio' };
       }
 
@@ -426,6 +455,7 @@ export function createJobWorker({
       });
       consumeQuota({ repos, jobId: job.id });
       quotaConsumed = true;
+      jobFinished = true;
       return {
         cacheKey,
         bytes: output.outputStat.size,
@@ -436,6 +466,7 @@ export function createJobWorker({
       if (outputAcquired && cacheKey) repos.mediaCache.release(cacheKey);
       if (sourceAcquired) repos.mediaCache.release(payload.sourceSha256);
       if (!quotaConsumed) releaseQuota({ repos, jobId: job.id });
+      if (jobFinished) releasePayloadPin({ repos, logger, payload });
     }
   }
 
@@ -552,6 +583,7 @@ export function createJobWorker({
     let sourceAcquired = false;
     let outputAcquired = false;
     let quotaConsumed = false;
+    let jobFinished = false;
     let cacheKey = null;
     const dir = taskDir(config.paths.tmpDir, job.id);
     await fs.mkdir(dir, { recursive: true });
@@ -559,6 +591,29 @@ export function createJobWorker({
     try {
       const source = await sourceForJob(payload);
       sourceAcquired = true;
+
+      const screening = await screenSource({
+        nsfwService,
+        repos,
+        queue,
+        config,
+        logger,
+        job,
+        payload,
+        source,
+        signal: ctx.signal,
+      });
+      if (screening.blocked) {
+        await notifyUser(job, payload, NSFW_HELD_MESSAGE, 'nsfw-held');
+        return {
+          blocked: 'nsfw',
+          reviewId: screening.review.id,
+          reviewShortId: screening.review.short_id,
+          score: screening.score,
+          frames: screening.frames,
+        };
+      }
+
       const rights = await resolveJobRights(job, payload);
 
       // Protect against a repeated request for the same media (for example a
@@ -569,6 +624,7 @@ export function createJobWorker({
           { job_id: job.id, sha: source.sha256.slice(0, 12) },
           'duplicate explicit audio request skipped',
         );
+        jobFinished = true;
         return { deduplicated: true, reason: 'recent identical audio sticker' };
       }
 
@@ -623,6 +679,7 @@ export function createJobWorker({
             'التحويل التلقائي للصوت غير مفعّل حاليًا. ردّ على الرسالة الصوتية بالأمر #audio لتحويلها إلى ملصق صوتي.',
             'audio-disabled',
           );
+          jobFinished = true;
           return { disabled: true };
         }
 
@@ -638,6 +695,7 @@ export function createJobWorker({
 
       consumeQuota({ repos, jobId: job.id });
       quotaConsumed = true;
+      jobFinished = true;
       if (explicit) cooldown?.mark?.(sentKey, EXPLICIT_AUDIO_DEDUPE_MS);
       return { mode: result.mode, audioBytes: result.audioBytes };
     } finally {
@@ -645,6 +703,7 @@ export function createJobWorker({
       await removeDir(dir);
       if (sourceAcquired) repos.mediaCache.release(payload.sourceSha256);
       if (!quotaConsumed) releaseQuota({ repos, jobId: job.id });
+      if (jobFinished) releasePayloadPin({ repos, logger, payload });
     }
   }
 
@@ -706,6 +765,14 @@ export function createDeadLetterHandler({ repos, config, logger, queue }) {
 
     // Never notify about an admin alert (that would create a notification loop).
     if (payload.adminAlert) return;
+
+    // An approved NSFW job keeps its source pinned across retries. Once the job
+    // is dead, it will never run again, so release the pin now.
+    try {
+      releasePayloadPin({ repos, logger, payload });
+    } catch (pinError) {
+      logger.warn({ err: pinError.message }, 'failed to release an NSFW review pin');
+    }
 
     // A text job is already a reply. If it dies, queueing another text job would
     // create a loop, so only media jobs get a user-facing failure notice.

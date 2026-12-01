@@ -164,6 +164,43 @@ Keys are either the raw source SHA-256 or
 `ref_count` prevents the sweeper from deleting a file being used by an active
 job. Because counts are process-local, startup resets them to zero.
 
+### `nsfw_reviews`
+
+Created by `002_nsfw_reviews.sql`.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | TEXT PK | `nsfw_...` |
+| `short_id` | TEXT UNIQUE | 8 hex characters shown to admins |
+| `job_id` | TEXT NULL | Original sticker/audio job |
+| `job_type` | TEXT | `sticker` or `audio_sticker` |
+| `chat_id`, `user_id` | TEXT | Internal ids; cascade on chat/user deletion |
+| `chat_wa_id`, `user_wa_id` | TEXT | WhatsApp ids used by admin actions |
+| `request_message_id` | TEXT NULL | Original request message |
+| `source_sha256` | TEXT | Media-cache key of the held source |
+| `source_mime` | TEXT | Detected source MIME |
+| `source_kind` | TEXT NULL | `visual`, `audio`, `video_audio` |
+| `score` | REAL | Maximum NSFW probability across sampled frames |
+| `frames` | INTEGER | Number of frames inspected |
+| `payload_json` | TEXT | Original job payload, re-used on approval |
+| `status` | TEXT | `pending`, `approved`, `rejected`, `expired` |
+| `pin_held` | INTEGER | 1 while this row owns one media-cache reference |
+| `approved_job_id` | TEXT NULL | Job created by approval |
+| `created_at`, `resolved_at` | INTEGER | Unix ms |
+| `resolved_by` | TEXT NULL | Acting global-admin user id |
+| `note` | TEXT NULL | Resolution/expiry reason |
+
+Indexes: `(status, created_at)`, `(pin_held)`, `(source_sha256)`, and a partial
+unique index on `(job_id, source_sha256)` where `status = 'pending'`. The
+partial index makes a retried job reuse its pending review instead of creating a
+second pin and a second admin alert.
+
+A pending review holds an extra `media_cache` reference. At startup,
+`reconcileNsfwPins()` re-acquires pins after `resetRefs()`. A review is released
+when it is approved and its new job succeeds or dead-letters, or when it is
+rejected/expired. Resolved rows are retained as review history; the audit log
+records the corresponding `nsfw.*` actions.
+
 ### `settings`
 
 | Column | Type | Notes |
@@ -208,6 +245,9 @@ Indexes: `(created_at)`, `(actor_id, created_at)`.
 | Rate limit | Refill + evaluate all buckets + write-back/consume in one immediate transaction |
 | Onboarding | Conditional `UPDATE ... WHERE onboarded_at IS NULL` |
 | Group welcome | Conditional `UPDATE ... WHERE welcome_sent_at IS NULL OR <= cutoff` |
+| NSFW review create | Media pin `acquire` + `INSERT`; on failure the pin is released |
+| NSFW approval | Original job is enqueued first, then the review is marked approved |
+| NSFW reject/expire | Status update + pin release; the release is idempotent |
 | Mode/rights changes | Update + audit insert are executed as separate statements; the mode update itself is atomic |
 
 ## Retention and maintenance
@@ -220,6 +260,8 @@ At startup and every `CACHE_SWEEP_INTERVAL_MS`:
   entries until under the cap.
 - Delete `quota_ledger` rows whose `expires_at < now`.
 - Delete `succeeded`/`dead` jobs finished more than 7 days ago.
+- Expire pending `nsfw_reviews` older than `NSFW_REVIEW_TTL_HOURS`, release
+  their media pin, and release pins whose approved job is finished/missing.
 
 At startup and every `SWEEP_INTERVAL_MS`, expired running leases are recovered.
 Rate-limit buckets are tiny and are left in place; they self-refill.

@@ -30,6 +30,10 @@ services:
       - sticker-data:/app/data
       # WhatsApp LocalAuth session - keep this to avoid re-scanning the QR code.
       - sticker-auth:/app/.wwebjs_auth
+      # Optional: mount a locally downloaded NSFW model directory instead of
+      # baking the weights into the image. It must contain both the .onnx file
+      # and labels.json. Uncomment after placing the files on the host.
+      # - ./models/nsfw:/app/models/nsfw:ro
 
     # Chromium needs a large /dev/shm in containers.
     shm_size: "1gb"

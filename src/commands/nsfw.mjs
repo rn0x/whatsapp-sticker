@@ -1,0 +1,172 @@
+import { approveReview, rejectReview } from '../nsfw/reviews.mjs';
+import { replyText, requireGlobalAdmin, usage } from './helpers.mjs';
+
+const HELP = [
+  '🛡️ مراجعة المحتوى',
+  'الأوامر (في محادثة خاصة مع البوت):',
+  '#nsfw list — عرض المراجعات المعلقة',
+  '#nsfw approve <id> — الموافقة وإنشاء الملصق',
+  '#nsfw reject <id> — رفض المحتوى',
+].join('\n');
+
+function ageText(ms) {
+  const minutes = Math.max(0, Math.round(ms / 60_000));
+  if (minutes < 60) return `${minutes} دقيقة`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} ساعة`;
+  return `${Math.floor(hours / 24)} يوم`;
+}
+
+function kindText(review) {
+  if (review.job_type === 'audio_sticker') return 'فيديو/صوت';
+  return String(review.source_mime ?? '').startsWith('video/') ? 'فيديو' : 'صورة';
+}
+
+function resolvePending(ctx, code) {
+  const normalized = String(code ?? '').trim().toLowerCase();
+  if (!normalized) return { error: 'missing' };
+  const matches = ctx.repos.nsfwReviews.findPendingByPrefix(normalized);
+  if (matches.length === 1) return { review: matches[0] };
+  if (matches.length > 1) return { error: 'ambiguous' };
+  const existing = ctx.repos.nsfwReviews.getByShortId(normalized);
+  if (existing) return { error: 'resolved', review: existing };
+  return { error: 'not-found' };
+}
+
+function resolutionErrorText(code) {
+  switch (code) {
+    case 'missing':
+      return usage(['#nsfw approve <id>', '#nsfw reject <id>']);
+    case 'ambiguous':
+      return 'المعرف غير كافٍ. استخدم الأحرف الثمانية كاملة من رسالة التنبيه.';
+    case 'not-found':
+      return 'لا توجد مراجعة معلقة بهذا المعرف. استخدم #nsfw list لعرض المراجعات.';
+    default:
+      return 'تعذّرت معالجة المراجعة.';
+  }
+}
+
+export async function nsfwCommand(ctx) {
+  requireGlobalAdmin(ctx);
+  if (ctx.isGroup) {
+    replyText(ctx, 'استخدم أمر #nsfw في محادثة خاصة مع البوت.', {
+      suffix: 'nsfw-dm-only',
+    });
+    return { handled: true };
+  }
+
+  const args = Array.isArray(ctx.command.args) ? ctx.command.args : [];
+  const sub = String(args[0] ?? '').toLowerCase();
+
+  if (!sub || sub === 'help') {
+    replyText(ctx, HELP, { suffix: 'nsfw-help' });
+    return { handled: true };
+  }
+
+  if (sub === 'list') {
+    const pending = ctx.repos.nsfwReviews.listPending(10);
+    if (pending.length === 0) {
+      replyText(ctx, '✅ لا توجد مراجعات NSFW معلقة.', { suffix: 'nsfw-list-empty' });
+      return { handled: true };
+    }
+    const now = Date.now();
+    const lines = ['🛡️ المراجعات المعلقة:'];
+    for (const review of pending) {
+      lines.push(
+        `- ${review.short_id} | ${kindText(review)} | ${(review.score * 100).toFixed(1)}% | قبل ${ageText(
+          now - review.created_at,
+        )} | ${review.user_wa_id}`,
+      );
+    }
+    lines.push('', 'للموافقة: #nsfw approve <id>', 'للرفض: #nsfw reject <id>');
+    replyText(ctx, lines.join('\n'), { suffix: 'nsfw-list' });
+    return { handled: true };
+  }
+
+  if (sub !== 'approve' && sub !== 'reject') {
+    replyText(ctx, HELP, { suffix: 'nsfw-help-unknown' });
+    return { handled: true };
+  }
+
+  const resolved = resolvePending(ctx, args[1]);
+  if (resolved.error) {
+    if (resolved.error === 'resolved') {
+      replyText(
+        ctx,
+        `هذه المراجعة (${resolved.review.short_id}) عولجت مسبقًا: ${resolved.review.status}.`,
+        { suffix: `nsfw-${sub}-resolved` },
+      );
+    } else {
+      replyText(ctx, resolutionErrorText(resolved.error), {
+        suffix: `nsfw-${sub}-error`,
+      });
+    }
+    return { handled: true };
+  }
+
+  const review = resolved.review;
+  try {
+    if (sub === 'approve') {
+      const result = await approveReview({
+        repos: ctx.repos,
+        queue: ctx.queue,
+        config: ctx.config,
+        logger: ctx.logger,
+        review,
+        actorId: ctx.user.id,
+      });
+      if (!result.ok) {
+        const text =
+          result.reason === 'source-missing'
+            ? `تعذّر إنشاء الملصق: وسائط المراجعة ${review.short_id} لم تعد موجودة، وتم إغلاقها.`
+            : result.reason === 'invalid-payload'
+              ? `تعذّر إنشاء الملصق: بيانات المراجعة ${review.short_id} غير صالحة.`
+              : `المراجعة ${review.short_id} لم تعد معلقة.`;
+        replyText(ctx, text, { suffix: `nsfw-approve-failed-${review.short_id}` });
+        return { handled: true };
+      }
+      replyText(
+        ctx,
+        [
+          `✅ تمت الموافقة على المراجعة ${review.short_id}.`,
+          'سيُرسل الملصق إلى المحادثة الأصلية الآن.',
+          `المهمة: ${result.job.id.slice(0, 12)}${result.created ? '' : ' (موجودة مسبقًا)'}`,
+        ].join('\n'),
+        { suffix: `nsfw-approve-${review.short_id}` },
+      );
+      return { handled: true };
+    }
+
+    const result = await rejectReview({
+      repos: ctx.repos,
+      queue: ctx.queue,
+      logger: ctx.logger,
+      review,
+      actorId: ctx.user.id,
+    });
+    if (!result.ok) {
+      replyText(ctx, `المراجعة ${review.short_id} لم تعد معلقة.`, {
+        suffix: `nsfw-reject-failed-${review.short_id}`,
+      });
+      return { handled: true };
+    }
+    replyText(
+      ctx,
+      [
+        `✅ تم رفض المحتوى ${review.short_id}.`,
+        'لن يُرسل أي ملصق، وحُرّر مرجع الوسائط من الكاش.',
+      ].join('\n'),
+      { suffix: `nsfw-reject-${review.short_id}` },
+    );
+    return { handled: true };
+  } catch (error) {
+    ctx.logger?.error(
+      { err: error.message, review: review.short_id, action: sub },
+      'NSFW review action failed',
+    );
+    replyText(ctx, 'تعذّر تنفيذ إجراء المراجعة الآن. حاول مرة أخرى بعد قليل.', {
+      suffix: `nsfw-${sub}-exception`,
+    });
+    return { handled: true };
+  }
+}

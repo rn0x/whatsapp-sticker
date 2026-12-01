@@ -39,6 +39,28 @@ npm run dev       # node --watch
 npm run audit   # production dependency audit (may exit non-zero; see README)
 ```
 
+### NSFW model (enabled by default)
+
+The bot refuses to start unscreened when `NSFW_FILTER_ENABLED=true` and the
+classifier cannot load. Download the quantized ONNX weights into
+`models/nsfw/nsfw_image_detection_26_quantized_model.onnx` and keep
+`models/nsfw/labels.json` next to them:
+
+```bash
+# after accepting the gate on Hugging Face
+huggingface-cli download Falconsai/nsfw_image_detection_26 \
+  --include "*.onnx" --local-dir models/nsfw
+# rename the file if the download uses a different name
+```
+
+See `models/nsfw/README.md` for the expected file name, SHA-256, license and the
+2026 label-order warning (`0 = nsfw, 1 = normal`). The weights are gitignored and
+are not included in the repository.
+
+To run without the filter, explicitly set `NSFW_FILTER_ENABLED=false`. The
+startup log then warns that visual media will not be screened. Do not disable it
+silently on a public bot.
+
 ### Pairing code instead of QR
 
 Set in `.env`:
@@ -57,7 +79,12 @@ The bot calls `requestPairingCode` and prints an 8-character code. Enter it in
 3. `DEFAULT_DAILY_QUOTA` and rate limits match your expected traffic.
 4. `ENABLE_HTTP` is true if you use Docker health checks or monitoring.
 5. `data/` and `.wwebjs_auth/` are on persistent storage.
-6. Send a test image in DM, then a group with `#mode auto` (as group admin).
+6. `models/nsfw/nsfw_image_detection_26_quantized_model.onnx` and
+   `models/nsfw/labels.json` exist, and `/readyz` reports
+   `nsfw_model_ready: true`.
+7. Send a test image in DM, then a group with `#mode auto` (as group admin).
+8. Send a known-safe image and confirm it becomes a sticker. A held image should
+   produce the Arabic review notice and an admin DM.
 
 ## 3. Docker
 
@@ -95,6 +122,22 @@ docker compose up -d
 
 (The exact volume name is `<project>_sticker-auth`; check
 `docker volume ls`.)
+
+#### NSFW model in Docker
+
+The build copies `models/` into the image. Two supported options:
+
+1. **Bake the weights in** — place
+   `models/nsfw/nsfw_image_detection_26_quantized_model.onnx` in the build
+   context before `docker compose build`. The image grows by ~87 MB.
+2. **Mount the weights** — leave the `.onnx` out of the image, then uncomment
+   the `./models/nsfw:/app/models/nsfw:ro` volume in `docker-compose.yml` (or add
+   `-v "$PWD/models/nsfw:/app/models/nsfw:ro"` to `docker run`). The host
+   directory must contain both the `.onnx` file and `labels.json`.
+
+If neither is present, the container exits with a fatal NSFW initialization
+error. Set `NSFW_FILTER_ENABLED=false` only if you intentionally want to run
+without screening.
 
 ### Docker run without Compose
 

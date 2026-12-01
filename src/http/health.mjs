@@ -44,7 +44,7 @@ function metricLine(name, value, labels = {}) {
   return `${name}${labelText} ${Number.isFinite(Number(value)) ? Number(value) : 0}`;
 }
 
-export function createHttpApp({ config, logger, db, service, queue, repos, metrics, startedAt }) {
+export function createHttpApp({ config, logger, db, service, queue, repos, metrics, nsfw, startedAt }) {
   const app = express();
   app.disable('x-powered-by');
 
@@ -59,12 +59,14 @@ export function createHttpApp({ config, logger, db, service, queue, repos, metri
   app.get('/readyz', (_req, res) => {
     const dbWritable = isDatabaseWritable(db);
     const whatsappReady = service.isReady();
-    const ready = dbWritable && whatsappReady;
+    const nsfwReady = nsfw ? nsfw.isReady() : true;
+    const ready = dbWritable && whatsappReady && nsfwReady;
     res.status(ready ? 200 : 503).json({
       status: ready ? 'ready' : 'not_ready',
       checks: {
         database_writable: dbWritable,
         whatsapp_connected: whatsappReady,
+        nsfw_model_ready: nsfwReady,
       },
       uptime_s: Math.floor((Date.now() - startedAt) / 1000),
     });
@@ -119,6 +121,12 @@ export function createHttpApp({ config, logger, db, service, queue, repos, metri
       '# HELP sticker_bot_media_cache_files Media cache file count.',
       '# TYPE sticker_bot_media_cache_files gauge',
       metricLine('sticker_bot_media_cache_files', media.n),
+      '# HELP sticker_bot_nsfw_reviews_pending NSFW reviews awaiting an admin decision.',
+      '# TYPE sticker_bot_nsfw_reviews_pending gauge',
+      metricLine('sticker_bot_nsfw_reviews_pending', repos.nsfwReviews.countPending()),
+      '# HELP sticker_bot_nsfw_filter_ready NSFW classifier readiness.',
+      '# TYPE sticker_bot_nsfw_filter_ready gauge',
+      metricLine('sticker_bot_nsfw_filter_ready', nsfw?.isReady?.() ? 1 : 0),
       '# HELP sticker_bot_uptime_seconds Process uptime.',
       '# TYPE sticker_bot_uptime_seconds gauge',
       metricLine('sticker_bot_uptime_seconds', Math.floor((Date.now() - startedAt) / 1000)),

@@ -1,6 +1,9 @@
 import path from 'node:path';
 import os from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+
+const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const bool = (defaultValue) =>
   z.preprocess(
@@ -17,6 +20,12 @@ const bool = (defaultValue) =>
 
 const int = (defaultValue, { min = 0, max = Number.MAX_SAFE_INTEGER } = {}) =>
   z.coerce.number().int().min(min).max(max).default(defaultValue);
+
+const ratio = (defaultValue) =>
+  z.preprocess(
+    (value) => (value === undefined || value === '' ? undefined : value),
+    z.coerce.number().min(0).max(1).default(defaultValue),
+  );
 
 const optionalText = z
   .string()
@@ -118,6 +127,15 @@ const envSchema = z.object({
 
   ADMIN_NUMBERS: csv,
 
+  NSFW_FILTER_ENABLED: bool(true),
+  NSFW_MODEL_PATH: optionalText,
+  NSFW_LABELS_PATH: optionalText,
+  NSFW_THRESHOLD: ratio(0.8),
+  NSFW_VIDEO_MAX_FRAMES: int(8, { min: 1, max: 32 }),
+  NSFW_THREADS: int(2, { min: 1, max: 16 }),
+  NSFW_REVIEW_TTL_HOURS: int(24, { min: 1, max: 720 }),
+  NSFW_FFMPEG_TIMEOUT_MS: int(30_000, { min: 1_000 }),
+
   CACHE_TTL_DAYS: int(7, { min: 1, max: 365 }),
   CACHE_SWEEP_INTERVAL_MS: int(3_600_000, { min: 60_000 }),
   CACHE_MAX_BYTES: int(2_147_483_648, { min: 67_108_864 }),
@@ -140,11 +158,23 @@ function buildConfig(raw, overrides = {}) {
       ? raw.WORKER_CONCURRENCY
       : Math.max(2, Math.min(32, os.cpus().length - 1));
 
+  const nsfwModelPath = path.resolve(
+    overrides.nsfwModelPath ??
+      raw.NSFW_MODEL_PATH ??
+      path.join(projectRoot, 'models', 'nsfw', 'nsfw_image_detection_26_quantized_model.onnx'),
+  );
+  const nsfwLabelsPath = path.resolve(
+    overrides.nsfwLabelsPath ??
+      raw.NSFW_LABELS_PATH ??
+      path.join(projectRoot, 'models', 'nsfw', 'labels.json'),
+  );
+
   return Object.freeze({
     env: raw.NODE_ENV,
     adminNumbers: raw.ADMIN_NUMBERS.map(normalizePhone).filter(Boolean),
     log: Object.freeze({ level: raw.LOG_LEVEL, pretty: raw.LOG_PRETTY }),
     paths: Object.freeze({
+      projectRoot,
       dataDir,
       dbPath,
       mediaDir,
@@ -221,6 +251,16 @@ function buildConfig(raw, overrides = {}) {
       audioExperimental: raw.AUDIO_STICKER_EXPERIMENTAL,
       audioMaxDurationSec: raw.AUDIO_MAX_DURATION_SEC,
       audioMaxBytes: raw.AUDIO_MAX_BYTES,
+    }),
+    nsfw: Object.freeze({
+      enabled: raw.NSFW_FILTER_ENABLED,
+      modelPath: nsfwModelPath,
+      labelsPath: nsfwLabelsPath,
+      threshold: raw.NSFW_THRESHOLD,
+      videoMaxFrames: raw.NSFW_VIDEO_MAX_FRAMES,
+      threads: raw.NSFW_THREADS,
+      reviewTtlMs: raw.NSFW_REVIEW_TTL_HOURS * 60 * 60 * 1000,
+      ffmpegTimeoutMs: raw.NSFW_FFMPEG_TIMEOUT_MS,
     }),
     cache: Object.freeze({
       ttlDays: raw.CACHE_TTL_DAYS,

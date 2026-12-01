@@ -18,6 +18,7 @@ recognised; other text is treated as ordinary chat.
 #status
 #help
 #stats
+#nsfw list | approve <id> | reject <id> | help
 ```
 
 ## Permissions at a glance
@@ -33,6 +34,7 @@ recognised; other text is treated as ordinary chat.
 | `#status` | ✅ | ✅ | ✅ | ✅ |
 | `#help` | ✅ | ✅ | ✅ | ✅ |
 | `#stats` | ✅ DM only | ❌ | ❌ | ✅ |
+| `#nsfw` | ✅ DM only | ❌ | ❌ | ✅ |
 
 - **Global admins** are the phone numbers in `ADMIN_NUMBERS` (digits only,
   country code included).
@@ -180,9 +182,42 @@ duplicate it.
 ### `#stats`
 
 Global-admin only and **direct messages only**. Returns user/chat counts, queue
-states, success/dead totals, quota ledger totals, media-cache size, uptime,
-version and the five most recent dead jobs. In a group it replies that the
-command must be used in DM.
+states, success/dead totals, quota ledger totals, media-cache size, pending NSFW
+reviews, uptime, version and the five most recent dead jobs. In a group it
+replies that the command must be used in DM.
+
+### `#nsfw`
+
+Global-admin only and **direct messages only**. Manages the NSFW review queue
+created by the local classifier. See `docs/NSFW_FILTER.md` for the full design.
+
+```
+#nsfw list
+#nsfw approve 1a2b3c4d
+#nsfw reject 1a2b3c4d
+#nsfw help
+```
+
+- `list` shows up to 10 pending reviews: 8-character id, media kind, score, age
+  and requester WhatsApp id.
+- `approve <id>` re-enqueues the original sticker/audio job with
+  `nsfwOverride`, so the classifier is bypassed exactly once. The source pin is
+  released when that job succeeds or dead-letters.
+- `reject <id>` drops the held source, releases its pin, and sends a neutral
+  rejection notice to the requester in private chats.
+- Ids are unique 8-character hex strings. A short prefix is accepted when it
+  matches exactly one pending review; ambiguous prefixes are rejected.
+- Pending reviews expire after `NSFW_REVIEW_TTL_HOURS` (24h default). An
+  expired source cannot be approved later.
+
+When a source is blocked, the requester receives:
+
+```
+🛑 تم إيقاف هذا المحتوى للمراجعة، ولن يتم إنشاء الملصق الآن. سيراجعه مشرف البوت.
+```
+
+The admin alert includes the review id and ready-to-copy approve/reject
+commands. Media and message text are never included in the alert.
 
 ## Modes and implicit behaviour
 
@@ -227,3 +262,4 @@ job, so it never blocks the first command.
 - Corrupt media: «تعذّر قراءة الوسائط. قد يكون الملف تالفًا أو غير مكتمل.»
 - Permission: «هذا الأمر متاح للمشرفين فقط.»
 - Audio disabled: «ملصقات الصوت غير مفعّلة حاليًا...»
+- NSFW held: «🛑 تم إيقاف هذا المحتوى للمراجعة، ولن يتم إنشاء الملصق الآن. سيراجعه مشرف البوت.»

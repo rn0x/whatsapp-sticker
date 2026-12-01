@@ -225,7 +225,61 @@ happens:
 - Exclude the project directory from aggressive antivirus real-time scanning.
 - Retry; the sweeper is idempotent and will remove leftovers next run.
 
-## Queue and jobs
+## NSFW filter
+
+### Startup exits with `failed to initialize the NSFW filter`
+
+The filter is fail-closed. The log line includes the actual reason:
+
+- **`NSFW model not found`** — place
+  `models/nsfw/nsfw_image_detection_26_quantized_model.onnx` in the project or
+  set `NSFW_MODEL_PATH`. See `models/nsfw/README.md`.
+- **`Git LFS pointer` / `too small`** — the file is not the real weights.
+  Download it again (accept the Hugging Face gate) or run `git lfs pull` if your
+  copy tracks it with LFS.
+- **`NSFW labels file`** — `labels.json` is missing, invalid JSON, or does not
+  contain exactly one `"nsfw"` label. The 2026 model is
+  `{ "0": "nsfw", "1": "normal" }`.
+- **`NSFW model failed to load`** — corrupted ONNX file, unsupported opset, or a
+  missing `onnxruntime-node` native binary. Reinstall with `npm ci` and check
+  the package's platform support.
+
+To intentionally run without screening, set `NSFW_FILTER_ENABLED=false`. The
+startup log will warn that media is unscreened.
+
+### `/readyz` returns 503 with `nsfw_model_ready: false`
+
+The classifier worker crashed or is still starting. Startup model loading is
+fatal; a runtime worker crash keeps the process alive but screening is
+unavailable. Check for `NSFW classifier worker error` and restart. `#nsfw`
+reviews already stored in SQLite survive a restart.
+
+### Every safe image is blocked
+
+The label order is probably wrong. The 2026 model uses index 0 for `nsfw` and
+index 1 for `normal`; the legacy model uses the opposite. Do not swap the labels
+without checking the model card. The startup log prints `nsfw_index`, and the
+real-model test asserts `service.nsfwIndex === 0`.
+
+### A legitimate image is held
+
+This is a false positive. A global admin can approve it with
+`#nsfw approve <id>` (the id is in the DM and in `#nsfw list`). The override
+applies only to that source. If this happens often, raise `NSFW_THRESHOLD`
+(closer to 1.0) or retrain/replace the model.
+
+### A review is missing from `#nsfw list`
+
+- It expired after `NSFW_REVIEW_TTL_HOURS` and its source was released.
+- It was already approved/rejected. `#nsfw list` shows only pending reviews.
+- The 8-character prefix matched more than one review; use the full id.
+
+### Video checks are slow or time out
+
+Lower `NSFW_VIDEO_MAX_FRAMES` (less coverage) or raise
+`NSFW_FFMPEG_TIMEOUT_MS` / `JOB_TIMEOUT_MS`. A timed-out extraction fails the
+job; no unscreened sticker is sent.
+
 
 ### Jobs stay `queued`
 
@@ -363,13 +417,15 @@ rights; group rights remain until a group admin changes them with `#group`.
 ### `/readyz` returns 503
 
 ```json
-{"status":"not_ready","checks":{"database_writable":false,"whatsapp_connected":false}}
+{"status":"not_ready","checks":{"database_writable":false,"whatsapp_connected":false,"nsfw_model_ready":true}}
 ```
 
 - `database_writable=false`: disk full, read-only mount, wrong permissions, or
   another process holding an exclusive lock.
 - `whatsapp_connected=false`: still initialising, disconnected, or browser
   crashed. Check logs and QR state.
+- `nsfw_model_ready=false`: the classifier worker is not ready. See the NSFW
+  filter section above.
 
 ### Docker health check fails on first boot
 

@@ -66,13 +66,18 @@ src/index.mjs
 5. Run pending migrations and create the `schema_migrations` table.
 6. Reset `media_cache.ref_count` to 0. References are process-local counts; a
    crash can leave stale counts, and the cache sweep must not be blocked by them.
-7. Force-expire every `running` lease from the previous process, then sweep.
-   Those jobs return to `queued` (or become `dead` at the attempt limit).
-8. Run the initial media-cache and quota maintenance sweep.
-9. Detect audio-sticker capability in the installed `whatsapp-web.js` package.
-10. Build the router, worker and scheduler. HTTP starts immediately, but the
+7. Initialize the NSFW classifier (`NSFW_FILTER_ENABLED=true`). A missing or
+   invalid model is a fatal startup error. Then re-acquire media pins for
+   pending and still-active approved reviews before any cache sweep can delete
+   their sources.
+8. Force-expire every `running` lease from the previous process, then sweep.
+   Those jobs return to `queued` (or become `dead` at the attempt limit). The
+   sweep also expires stale NSFW reviews and releases their pins.
+9. Run the initial media-cache and quota maintenance sweep.
+10. Detect audio-sticker capability in the installed `whatsapp-web.js` package.
+11. Build the router, worker and scheduler. HTTP starts immediately, but the
     scheduler only starts when the WhatsApp client emits `ready`.
-11. Wait for the client to become ready within `READY_TIMEOUT_MS`. Failure is a
+12. Wait for the client to become ready within `READY_TIMEOUT_MS`. Failure is a
     fatal startup error.
 
 The scheduler is paused on `disconnected` and resumed on the next `ready`
@@ -274,6 +279,36 @@ comes from SHA-256 and the media cache.
   `CorruptMediaError`, which produce a polite Arabic reply and never crash the
   process.
 
+### NSFW screening
+
+- `src/nsfw/service.mjs` owns a local binary ONNX classifier
+  (`Falconsai/nsfw_image_detection_26`, quantized). It runs in a dedicated
+  `worker_threads` worker (`classifier-worker.mjs`), so inference never blocks
+  the WhatsApp router or the scheduler.
+- Static images are resized to 224×224 RGB with sharp. Videos and animated
+  GIF/WebP files are sampled with ffmpeg at up to `NSFW_VIDEO_MAX_FRAMES` evenly
+  spaced points across the probed duration. The source score is the maximum
+  frame score.
+- `labels.json` is the single source of truth for the class order. Exactly one
+  label must be `nsfw`; startup prints the chosen index. The 2026 model uses
+  index 0 (`nsfw`) and index 1 (`normal`).
+- Screening runs in `handleSticker` and in the `video_audio` branch of
+  `handleAudioSticker`, after the source is loaded and before any conversion.
+  Audio-only sources are skipped.
+- A blocked source returns `{ blocked: 'nsfw' }` without sending a sticker. A
+  durable `nsfw_reviews` row is created, the source gets an extra
+  `media_cache` reference, and global admins receive durable DM alerts.
+- Admins resolve reviews with `#nsfw approve|reject <id>`. Approval enqueues the
+  original job first with `nsfwOverride`, then marks the row approved. The pin
+  is released on success, terminal dead-letter, rejection or expiry.
+- The filter is fail-closed: when enabled, a missing/invalid model, worker
+  crash, extraction error or classification error fails the job instead of
+  producing an unscreened sticker.
+- Startup order matters: `mediaCache.resetRefs()`, then
+  `reconcileNsfwPins()` re-acquires pending/active pins, then the media sweep
+  runs. The periodic sweep expires stale reviews and releases dead pins before
+  trimming the cache.
+
 ### Output
 
 - 512×512 by default: images and GIFs use `contain` with a transparent pad;
@@ -383,8 +418,9 @@ settings["sticker.default_name"] or DEFAULT_STICKER_NAME
 2. Wait up to `SHUTDOWN_DEADLINE_MS` for active jobs.
 3. Abort remaining jobs with `AbortController`, which kills ffmpeg.
 4. Release every remaining `running` job back to `queued` (matching lease owner).
-5. Destroy the WhatsApp client and stop HTTP.
-6. Checkpoint WAL, close SQLite and exit.
+5. Terminate the NSFW classifier worker.
+6. Destroy the WhatsApp client and stop HTTP.
+7. Checkpoint WAL, close SQLite and exit.
 
 An additional force-exit timer guarantees the process cannot hang forever.
 
@@ -404,11 +440,13 @@ Other handlers:
   `duration_ms`, `err`. Phone numbers are redacted by pino and by
   `util/redact.mjs`.
 - **`/healthz`**: process liveness, uptime, PID.
-- **`/readyz`**: 200 only when SQLite accepts `BEGIN IMMEDIATE` **and** the
-  WhatsApp browser is connected.
+- **`/readyz`**: 200 only when SQLite accepts `BEGIN IMMEDIATE`, the WhatsApp
+  browser is connected, and (when enabled) the NSFW classifier is ready.
+  `checks.nsfw_model_ready` is reported separately.
 - **`/metrics`**: job counts by state, process-lifetime counters (started,
   succeeded, retried, deferred, dead), average duration, quota ledger totals,
-  media cache size/files, uptime. Prometheus text format.
+  media cache size/files, pending NSFW reviews, NSFW readiness, uptime.
+  Prometheus text format.
 
 ## 14. Security boundaries
 

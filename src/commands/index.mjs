@@ -4,6 +4,7 @@ import { groupCommand } from './group.mjs';
 import { helpCommand } from './help.mjs';
 import { modeCommand } from './mode.mjs';
 import { nameCommand } from './name.mjs';
+import { nsfwCommand } from './nsfw.mjs';
 import { rightsCommand } from './rights.mjs';
 import { statsCommand } from './stats.mjs';
 import { statusCommand } from './status.mjs';
@@ -20,6 +21,7 @@ export const commandRegistry = Object.freeze({
   status: statusCommand,
   help: helpCommand,
   stats: statsCommand,
+  nsfw: nsfwCommand,
 });
 
 export async function dispatchCommand(ctx) {

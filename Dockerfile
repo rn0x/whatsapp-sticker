@@ -52,6 +52,10 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json ./
 COPY src ./src
+# Labels and the optional ONNX weights. The weights are not in git; download
+# them into models/nsfw/ before `docker build`, or bind-mount the directory and
+# set NSFW_MODEL_PATH. See docs/NSFW_FILTER.md.
+COPY models ./models
 
 # The bot runs as the unprivileged `node` user. Both persistent directories must
 # be writable; when named volumes are used Docker preserves this ownership on

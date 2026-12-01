@@ -11,6 +11,7 @@ const COMMANDS = Object.freeze({
   status: 'status',
   help: 'help',
   stats: 'stats',
+  nsfw: 'nsfw',
 });
 
 const COMMAND_NAMES = new Set(Object.keys(COMMANDS));

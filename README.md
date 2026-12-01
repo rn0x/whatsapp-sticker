@@ -49,6 +49,7 @@
 - [الأوضاع](#الأوضاع)
 - [سياسة الحقوق](#سياسة-الحقوق)
 - [ملصقات الصوت](#ملصقات-الصوت)
+- [حماية المحتوى غير المناسب (NSFW)](#حماية-المحتوى-غير-المناسب-nsfw)
 - [أمثلة](#أمثلة)
 - [الأسئلة الشائعة](#الأسئلة-الشائعة)
 - [المراقبة](#المراقبة)
@@ -105,6 +106,8 @@
 - **منع تكرار** على مستويين: مفاتيح idempotency + كاش SHA-256 للمصادر والنواتج.
 - **معالجة وسائط**: تحقق فعلي عبر `file-type`، sharp للصور، ffmpeg للفيديو،
   إخراج WebP بحجم 512×512 وبحد 1MB مع محاولات تخفيض تلقائية.
+- **حماية NSFW محلية**: مصنّف ONNX يعمل في Worker Thread ويفحص الصور والفيديو
+  قبل التحويل، مع مراجعة بشرية للموافقة على الحالات الخاطئة عبر `#nsfw`.
 - **أوضاع مجموعات**: `OFF | MENTION_ONLY | COMMAND_ONLY | AUTO` قابلة للتغيير فورًا.
 - **حقوق**: `stickerName`/`stickerAuthor` بتوريث مستخدم > مجموعة > عام.
 - **ترحيب عربي مرة واحدة** وأوامر إنجليزية فقط.
@@ -163,6 +166,10 @@ docker compose logs -f sticker-bot
 | `ENABLE_HTTP` | `true` | خادم الصحة والمقاييس |
 | `ENABLE_AUDIO_STICKERS` | `false` | معالجة صوتية تلقائية تجريبية — أمر `#audio` يعمل دائمًا |
 | `AUDIO_STICKER_EXPERIMENTAL` | `true` | محاولة دمج الصوت داخل الملصق؛ عند الفشل تُرسل رسالة خطأ واضحة بلا بديل جزئي |
+| `NSFW_FILTER_ENABLED` | `true` | فحص محلي قبل تحويل أي صورة/فيديو؛ تعطيله يلغي الحماية |
+| `NSFW_THRESHOLD` | `0.8` | احتمال NSFW الذي يؤدي إلى إيقاف المحتوى للمراجعة |
+| `NSFW_VIDEO_MAX_FRAMES` | `8` | أقصى عدد إطارات تُسحب من الفيديو/GIF المتحرك |
+| `NSFW_REVIEW_TTL_HOURS` | `24` | مدة بقاء المراجعة المعلقة قبل انتهاء صلاحيتها |
 
 قاعدة البيانات والوسائط والجلسة تُحفظ افتراضيًا في `data/` و`.wwebjs_auth/`.
 احتفظ بهما، ولا ترفعهما إلى Git (`.gitignore` يمنع ذلك).
@@ -303,6 +310,34 @@ settings / DEFAULT_STICKER_NAME
 
 اقرأ [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md).
 
+## حماية المحتوى غير المناسب (NSFW)
+
+يفحص البوت كل صورة أو فيديو **قبل** إنشاء الملصق باستخدام مصنّف ONNX محلي
+(يعمل داخل Worker Thread، ولا تُرفع الوسائط إلى أي خدمة خارجية). للفيديو
+وGIF/WebP المتحرك تُسحب حتى 8 إطارات موزّعة على المدة، وتُعتمد أعلى درجة.
+
+عند تجاوز `NSFW_THRESHOLD` (0.8 افتراضيًا):
+
+- لا يُنشأ أي ملصق ولا يُرسل.
+- تصل رسالة عربية محايدة إلى المرسل.
+- تبقى الوسائط مثبّتة في الكاش مؤقتًا.
+- يستلم كل رقم في `ADMIN_NUMBERS` رسالة خاصة فيها معرّف المراجعة والدرجة.
+
+أوامر المشرف العام (في الخاص فقط):
+
+```
+#nsfw list
+#nsfw approve <id>
+#nsfw reject <id>
+#nsfw help
+```
+
+الموافقة تعيد جدولة المهمة الأصلية مع تجاوز لمرة واحدة، والرفض أو انتهاء
+`NSFW_REVIEW_TTL_HOURS` يحرّر الوسائط. وجود النموذج في
+`models/nsfw/nsfw_image_detection_26_quantized_model.onnx` **مطلوب** عند تفعيل
+الفحص؛ يتوقّف البوت بدل العمل بلا حماية إذا تعذّر تحميله. التفاصيل الكاملة في
+[`docs/NSFW_FILTER.md`](docs/NSFW_FILTER.md).
+
 ## أمثلة
 
 | السيناريو | الأمر | النتيجة |
@@ -394,7 +429,7 @@ sticker-bot/
 │  ├─ http/health.mjs
 │  └─ util/
 ├─ test/
-├─ docs/                       # ARCHITECTURE, COMMANDS, DATABASE, DEPLOYMENT, TROUBLESHOOTING, PRIVACY
+├─ docs/                       # ARCHITECTURE, COMMANDS, DATABASE, DEPLOYMENT, TROUBLESHOOTING, NSFW_FILTER, PRIVACY
 ├─ site/                       # landing page (GitHub Pages) + manifest/robots/sitemap
 ├─ assets/                     # banner, logo, architecture, screenshots, group card
 ├─ examples/                   # أمثلة الاستخدام
@@ -444,6 +479,7 @@ npm view better-sqlite3 version
 - [`docs/DATABASE.md`](docs/DATABASE.md) — المخطط، الفهارس، النسخ الاحتياطي.
 - [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) — Docker وsystemd وPM2 والترقية.
 - [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md) — QR، Chromium، ffmpeg، الصوت، الطوابير.
+- [`docs/NSFW_FILTER.md`](docs/NSFW_FILTER.md) — الفحص المحلي، النموذج، المراجعة، والأداء.
 - [`docs/PRIVACY.md`](docs/PRIVACY.md) — الخصوصية والبيانات والاحتفاظ.
 - [`examples/README.md`](examples/README.md) — أمثلة الاستخدام والنتائج.
 - [`site/README.md`](site/README.md) — نشر صفحة GitHub Pages والتحقق من SEO.
@@ -483,12 +519,14 @@ pipeline producing 512×512 WebP stickers under 1 MB.
 Features include English commands with Arabic replies, per-user/group/global
 rights inheritance, private and group chat modes, one-time onboarding, pino
 JSON logs, `/healthz`, `/readyz`, `/metrics`, Docker Compose, systemd and PM2
-examples. Audio stickers are **not** officially supported by
-`whatsapp-web.js@1.34.8`; the feature is opt-in and capability-detected. The
-explicit `#audio` command (or `sound`) sends a single embedded sound sticker,
-and if the experimental bridge or the send fails, the bot replies with a clear
-error and sends no partial sticker or voice note — there is no two-message
-fallback.
+examples. A local ONNX classifier screens every visual source in a worker
+thread before conversion; blocked media is held for human review and global
+admins can approve or reject it with `#nsfw`. Audio stickers are **not**
+officially supported by `whatsapp-web.js@1.34.8`; the feature is opt-in and
+capability-detected. The explicit `#audio` command (or `sound`) sends a single
+embedded sound sticker, and if the experimental bridge or the send fails, the
+bot replies with a clear error and sends no partial sticker or voice note —
+there is no two-message fallback.
 
 **Links:** [Landing page](https://rn0x.github.io/whatsapp-sticker/) ·
 [Bot](https://wa.me/966569697241) ·

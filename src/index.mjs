@@ -12,6 +12,8 @@ import { WhatsAppService } from './whatsapp/client.mjs';
 import { createSender } from './whatsapp/sender.mjs';
 import { createRouter } from './whatsapp/router.mjs';
 import { createAudioStickerService } from './sticker/audio-sticker.mjs';
+import { createNsfwService } from './nsfw/service.mjs';
+import { expireNsfwReviews, reconcileNsfwPins } from './nsfw/reviews.mjs';
 import { Cooldown } from './domain/dedup.mjs';
 import {
   createMetrics,
@@ -24,6 +26,13 @@ const startedAt = Date.now();
 
 async function sweepMediaCache({ repos, config, logger }) {
   const now = Date.now();
+  try {
+    await expireNsfwReviews({ repos, logger, config, now });
+    await reconcileNsfwPins({ repos, logger, now, repin: false });
+  } catch (error) {
+    logger.warn({ err: error.message }, 'NSFW review maintenance failed; continuing');
+  }
+
   const cutoff = now - config.cache.ttlMs;
   const expired = repos.mediaCache.listExpired(cutoff, 500);
   let removed = 0;
@@ -83,6 +92,21 @@ async function main() {
   const repos = createRepositories(db);
   repos.mediaCache.resetRefs();
 
+  let nsfwService;
+  try {
+    nsfwService = await createNsfwService({ config, logger });
+  } catch (error) {
+    logger.fatal({ err: error.message }, 'failed to initialize the NSFW filter');
+    closeDatabase(db);
+    process.exit(1);
+  }
+
+  try {
+    await reconcileNsfwPins({ repos, logger, repin: true });
+  } catch (error) {
+    logger.warn({ err: error.message }, 'failed to reconcile NSFW review pins; continuing');
+  }
+
   const queue = new DurableQueue({ repos, config, logger });
   const startupNow = Date.now();
   const recovered = repos.jobs.forceExpireLeases(startupNow - 1);
@@ -124,6 +148,7 @@ async function main() {
     logger,
     audioService,
     cooldown,
+    nsfwService,
   });
   const onDead = createDeadLetterHandler({ repos, config, logger, queue });
   const scheduler = new Scheduler({ queue, worker, config, logger, metrics, onDead });
@@ -154,6 +179,7 @@ async function main() {
     queue,
     repos,
     metrics,
+    nsfw: nsfwService,
     startedAt,
   });
   let httpServer = null;
@@ -203,6 +229,7 @@ async function main() {
     for (const timer of intervals) clearInterval(timer);
     try {
       if (schedulerStarted) await scheduler.stop({ deadlineMs: config.whatsapp.shutdownDeadlineMs });
+      await nsfwService?.close();
       await service.stop();
       await stopHttpServer(httpServer);
       closeDatabase(db);

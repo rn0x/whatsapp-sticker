@@ -25,6 +25,7 @@ export function testConfig(dir, overrides = {}) {
     TMP_DIR: path.join(dir, 'tmp'),
     AUTH_DATA_PATH: path.join(dir, 'auth'),
     ENABLE_HTTP: 'false',
+    NSFW_FILTER_ENABLED: 'false',
     WORKER_CONCURRENCY: '1',
     MAX_INFLIGHT_PER_USER: '1',
     LEASE_TTL_MS: '5000',
