@@ -33,8 +33,11 @@ This is the most important caveat in the project.
 - The `stickerAudio.duration` field is an integer number of seconds. The bot
   rounds the extracted duration before upload; a fractional value (for example
   `9.4` from a 9.38 s video) can make WhatsApp accept the local message but
-  never deliver it (`ack` stays `0`). Video sound stickers also use a static
-  512×512 cover to stay well below the media limit.
+  never deliver it (`ack` stays `0`). Video sound stickers use an animated
+  512×512 cover that is center-cropped to a square; if the cover is too large,
+  the pipeline retries at a lower quality/dimension. Cropping prevents the
+  transparent (often rendered as black) letterbox bars that tall or wide videos
+  used to get.
 - Success is only reported after the outgoing message reaches `ack >= 1` and
   still has its `stickerAudio` metadata. An uncertain send is not retried.
 

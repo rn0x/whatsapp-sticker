@@ -152,13 +152,21 @@ async function convertWithSharp(inputPath, outputPath, { config, animated, metad
   return { frames };
 }
 
-async function convertWithFfmpeg(inputPath, outputPath, { config, profile, animated }) {
+async function convertWithFfmpeg(inputPath, outputPath, { config, profile, animated, crop = false }) {
   const { dimension, quality, fps } = profile;
   const duration = config.sticker.maxDurationSec;
   const maxFrames = config.sticker.maxFrames;
+  // Videos are center-cropped to a square so tall/wide videos fill the sticker
+  // instead of getting transparent (often rendered as black) letterbox bars.
+  const scale = crop
+    ? `scale=${dimension}:${dimension}:force_original_aspect_ratio=increase:flags=lanczos`
+    : `scale=${dimension}:${dimension}:force_original_aspect_ratio=decrease:flags=lanczos`;
+  const fit = crop
+    ? `crop=${dimension}:${dimension}`
+    : `pad=${dimension}:${dimension}:(ow-iw)/2:(oh-ih)/2:color=0x00000000`;
   const filter = [
-    `scale=${dimension}:${dimension}:force_original_aspect_ratio=decrease:flags=lanczos`,
-    `pad=${dimension}:${dimension}:(ow-iw)/2:(oh-ih)/2:color=0x00000000`,
+    scale,
+    fit,
     'setsar=1',
     animated ? `fps=${fps}` : null,
   ]
@@ -226,9 +234,15 @@ export async function convertToSticker(inputPath, outputPath, options) {
     const profile = attemptProfile(config, attempt);
     try {
       if (signal?.aborted) throw new JobAbortedError();
+      const cropVideo = family === 'video';
       if (animated) {
         if (family === 'video') {
-          await convertWithFfmpeg(inputPath, outputPath, { config, profile, animated: true });
+          await convertWithFfmpeg(inputPath, outputPath, {
+            config,
+            profile,
+            animated: true,
+            crop: cropVideo,
+          });
         } else {
           try {
             await convertWithSharp(inputPath, outputPath, {
@@ -239,13 +253,22 @@ export async function convertToSticker(inputPath, outputPath, options) {
             });
           } catch (error) {
             logger?.debug({ err: error.message }, 'sharp animated conversion failed, falling back to ffmpeg');
-            await convertWithFfmpeg(inputPath, outputPath, { config, profile, animated: true });
+            await convertWithFfmpeg(inputPath, outputPath, {
+              config,
+              profile,
+              animated: true,
+              crop: cropVideo,
+            });
           }
         }
       } else if (family === 'video') {
-        // A single frame is enough for a static sound-sticker cover and keeps
-        // the output far below WhatsApp's animated-sticker size limit.
-        await convertWithFfmpeg(inputPath, outputPath, { config, profile, animated: false });
+        // A single frame is still useful for explicit static-video requests.
+        await convertWithFfmpeg(inputPath, outputPath, {
+          config,
+          profile,
+          animated: false,
+          crop: cropVideo,
+        });
       } else {
         await convertWithSharp(inputPath, outputPath, {
           config,

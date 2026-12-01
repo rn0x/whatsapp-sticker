@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import ffmpegPath from 'ffmpeg-static';
 import sharp from 'sharp';
 import { createTestDb, makeTempDir, testConfig } from './helpers/db.mjs';
 import { createJobWorker } from '../src/queue/worker.mjs';
@@ -189,6 +191,45 @@ test('static images become 512x512 WebP stickers under the size limit', { timeou
     assert.equal(metadata.format, 'webp');
     assert.equal(metadata.width, 512);
     assert.equal(metadata.height, 512);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test('tall videos are center-cropped to a square without transparent bars', { timeout: 60_000 }, async () => {
+  const dir = await makeTempDir('pipeline-tall-video');
+  try {
+    const config = testConfig(dir);
+    const input = path.join(dir, 'tall.mp4');
+    const output = path.join(dir, 'tall.webp');
+    const result = spawnSync(
+      ffmpegPath,
+      [
+        '-y',
+        '-hide_banner',
+        '-loglevel',
+        'error',
+        '-f',
+        'lavfi',
+        '-i',
+        'color=c=red:s=240x480:d=1',
+        '-c:v',
+        'libx264',
+        '-pix_fmt',
+        'yuv420p',
+        input,
+      ],
+      { encoding: 'utf8' },
+    );
+    assert.equal(result.status, 0, result.stderr);
+
+    const conversion = await convertToSticker(input, output, { config, static: true });
+    assert.equal(conversion.animated, false);
+    const frame = await sharp(output).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    assert.equal(frame.info.width, 512);
+    assert.equal(frame.info.height, 512);
+    assert.equal(frame.data[3], 255, 'the corner must be opaque, not a letterbox bar');
+    assert.ok(frame.data[0] > 0, 'the corner must contain the video color, not black');
   } finally {
     await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }

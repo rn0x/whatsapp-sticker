@@ -273,9 +273,9 @@ export function createJobWorker({
     const cacheKey = stickerCacheKey(payload.sourceSha256, {
       dimension: config.sticker.dimension,
       quality: config.sticker.quality,
-      // Sound stickers use a static cover so they do not compete with the
-      // animated automatic sticker and never hit the animated size limit.
-      version: staticOutput ? 2 : 1,
+      // Bump when the conversion behavior changes (v3 adds square center-crop
+      // for videos and animated sound-sticker covers).
+      version: staticOutput ? 4 : 3,
     });
     const cachedOutput = repos.mediaCache.get(cacheKey);
     let outputPath = cachedOutput?.path ?? safeJoin(config.paths.mediaDir, 'stickers', `${cacheKey}.webp`);
@@ -525,10 +525,11 @@ export function createJobWorker({
 
       let result;
       if (payload.sourceKind === 'video_audio') {
-        // Use a static cover for sound stickers. It avoids the animated size
-        // limit, is faster, and cannot collide with the automatic animated
-        // sticker that may have just been sent for the same video.
-        const output = await buildStickerOutput(job, payload, ctx, source, { static: true });
+        // Use an animated cover so the video remains visible and moves like a
+        // normal video sticker. The pipeline center-crops videos to a square,
+        // which prevents transparent/black letterbox bars on tall or wide
+        // videos and avoids a black-looking sticker.
+        const output = await buildStickerOutput(job, payload, ctx, source);
         cacheKey = output.cacheKey;
         repos.mediaCache.acquire(cacheKey);
         outputAcquired = true;

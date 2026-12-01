@@ -18,8 +18,9 @@ All notable changes to this project are documented here.
 - `#audio` / `sound` on videos, voice notes and media documents (including
   video/audio files sent as WhatsApp documents).
 - Sound-sticker sends are confirmed via WhatsApp `ack`; fractional audio
-  durations are rounded to an integer and video covers are static to avoid
-  silent rejection.
+  durations are rounded to an integer, and video covers are animated and
+  center-cropped to a square so tall or wide videos no longer show transparent
+  or black letterbox bars.
 - Group welcome on `group_join` and first-message fallback.
 - `/healthz`, `/readyz`, `/metrics`, structured pino logs.
 - Docker Compose, systemd/PM2 deployment notes and full documentation.

@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import ffmpegPath from 'ffmpeg-static';
+import sharp from 'sharp';
 import { createTestDb, makeTempDir, silentLogger } from './helpers/db.mjs';
 import { createJobWorker } from '../src/queue/worker.mjs';
 import {
@@ -14,7 +15,7 @@ import { Cooldown } from '../src/domain/dedup.mjs';
 import { AudioStickerError, TransientError } from '../src/util/errors.mjs';
 
 function recordingSender({ failSound = false } = {}) {
-  const calls = { stickers: 0, texts: 0, audio: 0, sound: 0 };
+  const calls = { stickers: 0, texts: 0, audio: 0, sound: 0, soundStickerPath: null };
   return {
     calls,
     async sendSticker() {
@@ -26,8 +27,9 @@ function recordingSender({ failSound = false } = {}) {
     async sendAudio() {
       calls.audio += 1;
     },
-    async sendSoundSticker() {
+    async sendSoundSticker(_chatId, stickerPath) {
       calls.sound += 1;
+      calls.soundStickerPath = stickerPath;
       if (failSound) throw new Error('sound upload failed');
     },
   };
@@ -200,6 +202,18 @@ test('#audio on a video sends one embedded sound sticker when the bridge works',
     assert.equal(sender.calls.audio, 0);
     assert.equal(audioService.state.successes, 1);
     assert.equal(audioService.state.failures, 0);
+
+    const cover = await sharp(sender.calls.soundStickerPath, { animated: true }).metadata();
+    assert.ok(cover.pages > 1, 'video sound stickers must use an animated cover');
+    assert.equal(cover.pageHeight, ctx.config.sticker.dimension);
+    const frame = await sharp(sender.calls.soundStickerPath, { page: 0 })
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    assert.equal(frame.info.width, ctx.config.sticker.dimension);
+    assert.equal(frame.info.height, ctx.config.sticker.dimension);
+    assert.equal(frame.data[3], 255, 'the first frame must be opaque (no letterbox bars)');
+    assert.ok(frame.data[0] > 0, 'the first frame must not be black');
   } finally {
     await ctx.cleanup();
   }
