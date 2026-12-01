@@ -50,37 +50,34 @@ Use `#audio` to request the sound-sticker path.
 
 ### Sound sticker plays for some videos but not others
 
-If the sticker appears and animates but tapping it shows
-"تعذر تشغيل صوت الملصق" (cannot play sticker sound), this is a
-**client-side AB flag issue**, not a bug in the bot. WhatsApp gates sound
-sticker playback behind three internal flags:
+Symptom: the sticker appears and animates, but tapping it shows
+"تعذر تشغيل صوت الملصق" (cannot play sticker sound).
 
-```
-isSoundStickerConsumptionEnabled()   — must be true
-isSoundStickerCreationEnabled()      — must be true
-isSoundStickerPlaybackEnabled()      — must be true
-```
+This is **not** a client A/B flag. The recipient's WhatsApp downloads the
+sticker audio and runs it through its **Kaleidoscope** media classifier before
+playback. When the classifier returns a dangerous score the download throws
+`InvalidMediaFileType: Kaleidoscope dangerous score 90 for media type audio`,
+and the UI shows the "cannot play" toast. The audio file itself is valid and
+decrypts correctly — WhatsApp refuses to hand it to the player.
 
-The bot patches all three to `true` on its own WhatsApp Web page so it can send
-sound stickers. The **recipient's device** runs its own checks based on their
-WhatsApp version, account A/B test assignment, and platform. If
-`isSoundStickerPlaybackEnabled()` returns false for them, the sticker renders as
-a normal animated sticker with no playable audio.
+The trigger is a **broken Ogg Opus granule**, not the audio content or bitrate.
+Some sources start at a negative timestamp (WhatsApp's own HE-AAC track in
+phone-recorded videos often starts at `-0.000042 s`, i.e. `-2` samples at
+48 kHz). ffmpeg then writes the first audio data page with granule `47998`
+instead of `48000`. Kaleidoscope's strict Ogg Opus validation flags that page
+as dangerous (`score 90`, `reason 593`). Sources that start at `0` produce
+granule `48000` and play normally — which is why only some videos fail.
 
-Why only some videos fail:
+The fix lives in `extractAudio` (`src/sticker/audio-sticker.mjs`): the encoder
+now runs `aresample=48000:first_pts=0`, so the first sample always sits at
+PTS 0 and the first data page granule is exactly `48000`. Verified by running
+the same classifier on the generated file: `score 50 / reason 0` (safe)
+instead of `score 90 / reason 593` (rejected).
 
-- The sticker payload is identical regardless of source video, so every sound
-  sticker has the same structural validity.
-- Some recipients have the AB flag enabled and hear the audio; others do not.
-- The flag rollout is gradual. A video that worked last week may show the error
-  today if WhatsApp updated and changed the recipient's experiment bucket — and
-  vice versa.
-- Older WhatsApp versions simply lack the playback code path entirely.
-
-**What to tell users:** update to the latest WhatsApp version. If the sticker
-still doesn't play on their phone, their account hasn't been rolled out yet and
-will work automatically once WhatsApp enables the feature for them. There is no
-code change we can make on the bot side to force playback on their device.
+If you ever need to check a file manually, parse the Ogg pages and look at the
+granule of the **first page after OpusHead/OpusTags**. It must match the
+number of samples in that page; a value two samples short (`47998`) is the
+signature of this bug.
 
 To disable the experimental bridge entirely:
 
@@ -97,9 +94,9 @@ To allow automatic audio processing as well as explicit `#audio`:
 ENABLE_AUDIO_STICKERS=true
 ```
 
-Watch for `embedded sound sticker send failed; no fallback will be sent` and
-`keeping the bridge enabled for the next attempt` in logs. Do not document or
-advertise audio stickers as a supported WhatsApp feature.
+Watch for `embedded sound sticker send failed` and `keeping the bridge enabled
+for the next attempt` in logs. Do not document or advertise audio stickers as a
+supported WhatsApp feature.
 
 ## Startup and configuration
 

@@ -9,6 +9,7 @@ import { createTestDb, makeTempDir, silentLogger } from './helpers/db.mjs';
 import { createJobWorker } from '../src/queue/worker.mjs';
 import {
   createAudioStickerService,
+  extractAudio,
   readOggOpusDuration,
 } from '../src/sticker/audio-sticker.mjs';
 import { Cooldown } from '../src/domain/dedup.mjs';
@@ -96,6 +97,50 @@ async function makeVoiceNote(filePath) {
   const stat = await fs.stat(filePath);
   assert.ok(stat.size > 0);
   return fs.readFile(filePath);
+}
+
+// Reads the granule of the first audio data page (the page after OpusHead and
+// OpusTags). WhatsApp's Kaleidoscope classifier flags a first-page granule that
+// is lower than the number of decoded samples in that page as dangerous.
+async function firstOggAudioPageGranule(filePath) {
+  const buffer = await fs.readFile(filePath);
+  let offset = 0;
+  let pageIndex = 0;
+  while (offset + 27 <= buffer.length) {
+    const start = buffer.indexOf('OggS', offset, 'ascii');
+    if (start === -1) return null;
+    const segmentCount = buffer[start + 26];
+    let bodyLength = 0;
+    for (let index = 0; index < segmentCount; index += 1) {
+      bodyLength += buffer[start + 27 + index];
+    }
+    if (pageIndex === 2) return Number(buffer.readBigUInt64LE(start + 6));
+    pageIndex += 1;
+    offset = start + 27 + segmentCount + bodyLength;
+  }
+  return null;
+}
+
+// AAC encoding pushes this -itsoffset source to a negative start time, the
+// same shape as WhatsApp's HE-AAC track in phone-recorded videos.
+function makeNegativeStartAudio(filePath) {
+  const wavPath = `${filePath}.wav`;
+  const wav = spawnSync(
+    ffmpegPath,
+    ['-y', '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=2', '-c:a', 'pcm_s16le', wavPath],
+    { encoding: 'utf8' },
+  );
+  assert.equal(wav.status, 0, wav.stderr);
+  const encoded = spawnSync(
+    ffmpegPath,
+    ['-y', '-hide_banner', '-loglevel', 'error', '-itsoffset', '-0.5', '-copyts', '-i', wavPath, '-c:a', 'aac', filePath],
+    { encoding: 'utf8' },
+  );
+  assert.equal(encoded.status, 0, encoded.stderr);
+  const probe = spawnSync(ffmpegPath, ['-hide_banner', '-i', filePath], { encoding: 'utf8' });
+  const match = probe.stderr.match(/start:\s*(-?[\d.]+)/);
+  assert.ok(match, 'expected ffmpeg to report a start time');
+  assert.ok(Number(match[1]) < 0, `expected a negative source start, got ${match[1]}`);
 }
 
 function fakeMediaClient(filePath, mimetype) {
@@ -512,6 +557,32 @@ test('resetBridge clears a previously disabled bridge state', async () => {
     assert.equal(service.canAttemptEmbedded(), true);
     assert.equal(service.getDisabledReason(), null);
   } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('extractAudio aligns a negative-start source to sample zero', { timeout: 60_000 }, async () => {
+  const ctx = await createTestDb();
+  const dir = await makeTempDir('audio-granule');
+  try {
+    const sourcePath = path.join(dir, 'negative-start.mkv');
+    const outputPath = path.join(dir, 'audio.ogg');
+    await makeNegativeStartAudio(sourcePath);
+
+    const result = await extractAudio(sourcePath, outputPath, {
+      config: ctx.config,
+      logger: silentLogger(),
+    });
+
+    assert.equal(result.mime, 'audio/ogg');
+    assert.ok(result.bytes > 0);
+    // A 2 s Opus file packs 50 × 20 ms frames (48 000 samples) into its first
+    // data page. A granule below that (for example 47 990 for a -0.023 s
+    // source) is what Kaleidoscope rejects with "dangerous score 90"; keeping
+    // the first sample at PTS 0 makes the page valid again.
+    assert.equal(await firstOggAudioPageGranule(outputPath), 48_000);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     await ctx.cleanup();
   }
 });

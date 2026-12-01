@@ -118,6 +118,15 @@ export async function extractAudio(inputPath, outputPath, { config, signal, logg
         '-t',
         String(config.features.audioMaxDurationSec),
         '-vn',
+        // Force the audio timeline to start at sample zero. Some sources (for
+        // example the HE-AAC track WhatsApp writes into phone-recorded videos)
+        // begin at a negative timestamp such as -0.000042 s. ffmpeg then writes
+        // the first Ogg Opus data page with granule 47998 instead of 48000, and
+        // WhatsApp's Kaleidoscope media classifier rejects that malformed page
+        // with "dangerous score 90", which makes the sticker audio unplayable.
+        // Aligning the first sample to PTS 0 produces a clean 48000 granule.
+        '-af',
+        'aresample=48000:first_pts=0',
         '-c:a',
         'libopus',
         '-b:a',
