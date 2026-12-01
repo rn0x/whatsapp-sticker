@@ -8,7 +8,7 @@ application with a durable SQLite queue and a WhatsApp Web client.
 - Read `README.md`, `docs/ARCHITECTURE.md` and `docs/COMMANDS.md`.
 - Keep changes small and focused; one logical change per pull request.
 - Do not commit `.env`, `data/`, `.wwebjs_auth/`, generated media or logs.
-- Do not add unofficial WhatsApp APIs without a safe fallback and a test.
+- Do not add unofficial WhatsApp APIs without a clear failure path and a test.
 
 ## Development setup
 

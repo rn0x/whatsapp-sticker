@@ -77,7 +77,7 @@
           {
             "@type": "Question",
             "name": "كيف أرسل ملصقًا صوتيًا؟",
-            "acceptedAnswer": { "@type": "Answer", "text": "ردّ على فيديو أو رسالة صوتية بالأمر #audio أو sound. يحاول البوت دمج الصوت في ملصق واحد، ويعود إلى ملصق + فويس منفصل عند فشل الجسر التجريبي." }
+            "acceptedAnswer": { "@type": "Answer", "text": "ردّ على فيديو أو رسالة صوتية بالأمر #audio أو sound. يرسل البوت ملصقًا صوتيًا واحدًا بصوت مدمج. إذا تعذّر الجسر التجريبي أو فشل الإرسال، تصلك رسالة خطأ واضحة دون إرسال ملصق أو صوت بديل." }
           },
           {
             "@type": "Question",
@@ -159,7 +159,7 @@
             <figcaption>ملصقات 512×512 WebP · بعضها بصوت مدمج</figcaption>
           </figure>
           <div class="float-badge badge-sound"><span>🔊</span> صوت مدمج</div>
-          <div class="float-badge badge-safe"><span>🛡️</span> بديل آمن تلقائي</div>
+          <div class="float-badge badge-safe"><span>🛡️</span> بلا إرسال جزئي</div>
         </div>
       </div>
     </section>
@@ -180,7 +180,7 @@
         </div>
         <div class="features-grid">
           <article class="feature reveal"><div class="feature-icon">🗃️</div><h3>طابور SQLite متين</h3><p>كل تحويل وإرسال وترحيب يُسجّل قبل التنفيذ. leases وheartbeats وsweep تعيد المهام بعد الانهيار.</p></article>
-          <article class="feature reveal"><div class="feature-icon">🔊</div><h3>ملصقات صوتية</h3><p>أمر <code>#audio</code> على فيديو أو رسالة صوتية. يحاول دمج الصوت في ملصق واحد، ويعود لبديل آمن عند فشل الجسر.</p></article>
+          <article class="feature reveal"><div class="feature-icon">🔊</div><h3>ملصقات صوتية</h3><p>أمر <code>#audio</code> على فيديو أو رسالة صوتية يرسل ملصقًا واحدًا بصوت مدمج. عند فشل الجسر تصلك رسالة خطأ واضحة، بلا ملصق أو صوت جزئي.</p></article>
           <article class="feature reveal"><div class="feature-icon">⚖️</div><h3>حصص وجدولة عادلة</h3><p>حصة 24 ساعة ذرّية، حد تزامن لكل مستخدم، Aging، وأولوية — بلا احتكار.</p></article>
           <article class="feature reveal"><div class="feature-icon">🚦</div><h3>تحديد معدل ثلاثي</h3><p>Token bucket لكل مستخدم ومجموعة وعالم، مع تأجيل لا فقدان عند تجاوز الحد.</p></article>
           <article class="feature reveal"><div class="feature-icon">👥</div><h3>أوضاع مجموعات</h3><p><code>OFF</code> و<code>AUTO</code> و<code>MENTION_ONLY</code> و<code>COMMAND_ONLY</code>، مع ترحيب مرة واحدة وحقوق قابلة للتوريث.</p></article>
@@ -219,7 +219,7 @@
         <div class="gallery">
           <figure class="shot reveal">
             <img src="assets/screenshots/audio-sticker-demo.webp" width="1200" height="900" alt="مثال تحويل فيديو إلى ملصق صوتي واحد عبر الأمر #audio" loading="lazy">
-            <figcaption><strong>فيديو + #audio</strong><span>ملصق صوتي واحد، أو بديل آمن عند فشل الجسر.</span></figcaption>
+            <figcaption><strong>فيديو + #audio</strong><span>ملصق صوتي واحد، أو رسالة خطأ واضحة دون إرسال بديل.</span></figcaption>
           </figure>
           <figure class="shot reveal">
             <img src="assets/screenshots/commands-demo.webp" width="1200" height="900" alt="مثال أوامر البوت والردود العربية" loading="lazy">
@@ -246,7 +246,7 @@
             <thead><tr><th>الأمر</th><th>الوظيفة</th></tr></thead>
             <tbody>
               <tr><td><code>#sticker</code> / <code>s</code></td><td>تحويل المرفق أو الرسالة المردود عليها إلى ملصق.</td></tr>
-              <tr><td><code>#audio</code> / <code>sound</code></td><td>ملصق صوتي من فيديو أو رسالة صوتية، مع بديل آمن.</td></tr>
+              <tr><td><code>#audio</code> / <code>sound</code></td><td>ملصق صوتي من فيديو أو رسالة صوتية، أو رسالة خطأ واضحة دون إرسال بديل.</td></tr>
               <tr><td><code>#name &lt;text&gt;</code></td><td>اسم حزمة المستخدم.</td></tr>
               <tr><td><code>#author &lt;text&gt;</code></td><td>مؤلف حزمة المستخدم.</td></tr>
               <tr><td><code>#rights</code></td><td>عرض الحقوق الفعلية ومصدرها.</td></tr>
@@ -290,7 +290,7 @@
         <div class="faq-grid">
           <details class="faq reveal"><summary>هل البوت رسمي من واتساب؟</summary><p>لا. البوت مبني على <code>whatsapp-web.js</code>، وهو عميل غير رسمي. قد يخالف شروط خدمة واتساب، واستخدامه على مسؤوليتك. خذ نسخة احتياطية من الجلسة والبيانات.</p></details>
           <details class="faq reveal"><summary>هل رقم البوت ثابت؟</summary><p>لا، قد يتغير الرقم إذا تم حظر الحساب. تحقق من آخر رقم على هذه الصفحة أو من مجموعة واتساب قبل المراسلة. لا تعتمد على رقم محفوظ من فترة طويلة.</p></details>
-          <details class="faq reveal"><summary>كيف أرسل ملصقًا صوتيًا؟</summary><p>ردّ على فيديو أو رسالة صوتية بالأمر <code>#audio</code> أو <code>sound</code>. يحاول البوت دمج الصوت في ملصق واحد، ويعود إلى ملصق + فويس منفصل عند فشل الجسر التجريبي.</p></details>
+          <details class="faq reveal"><summary>كيف أرسل ملصقًا صوتيًا؟</summary><p>ردّ على فيديو أو رسالة صوتية بالأمر <code>#audio</code> أو <code>sound</code>. يرسل البوت ملصقًا صوتيًا واحدًا بصوت مدمج. إذا تعذّر الجسر التجريبي أو فشل الإرسال، تصلك رسالة خطأ واضحة دون إرسال ملصق أو صوت بديل.</p></details>
           <details class="faq reveal"><summary>هل يعمل في المجموعات؟</summary><p>نعم. الأوضاع: <code>OFF</code>، <code>AUTO</code>، <code>MENTION_ONLY</code>، <code>COMMAND_ONLY</code>. المشرف يغيّرها بـ<code>#mode</code>. الترحيب يرسل مرة واحدة وفق <code>WELCOME_IN_GROUPS</code> و<code>WELCOME_COOLDOWN_HOURS</code>.</p></details>
           <details class="faq reveal"><summary>هل يحفظ محتوى الرسائل؟</summary><p>لا يحفظ نص الرسائل. تُحفظ حالات المهام في SQLite، وتُستخدم الوسائط مؤقتًا للمعالجة والكاش وفق إعداداتك. راجع <a href="https://github.com/rn0x/whatsapp-sticker/blob/main/docs/PRIVACY.md" target="_blank" rel="noopener">سياسة الخصوصية</a>.</p></details>
           <details class="faq reveal"><summary>كيف أشغّله بنفسي؟</summary><p>استنسخ المستودع، ثم <code>npm ci</code>، انسخ <code>.env.example</code> إلى <code>.env</code>، عدّل الإعدادات، ثم <code>npm test</code> و<code>npm start</code>. التفاصيل في <a href="https://github.com/rn0x/whatsapp-sticker/blob/main/docs/DEPLOYMENT.md" target="_blank" rel="noopener">docs/DEPLOYMENT.md</a>.</p></details>

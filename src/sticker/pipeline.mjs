@@ -199,6 +199,7 @@ async function convertWithFfmpeg(inputPath, outputPath, { config, profile, anima
 
 export async function convertToSticker(inputPath, outputPath, options) {
   const { config, signal, logger, declaredMime } = options;
+  const staticOutput = Boolean(options.static);
   const stat = await statSafe(inputPath);
   if (!stat?.isFile()) throw new CorruptMediaError('Input file is missing');
   assertInputSize(stat.size, config);
@@ -215,8 +216,9 @@ export async function convertToSticker(inputPath, outputPath, options) {
 
   const metadata =
     family === 'video' ? { pages: 1, delay: [], format: mime } : await readSharpMetadata(inputPath);
-  const animated =
-    family === 'video' || mime === 'image/gif' || (metadata.pages ?? 1) > 1;
+  const animated = staticOutput
+    ? false
+    : family === 'video' || mime === 'image/gif' || (metadata.pages ?? 1) > 1;
   await fs.mkdir(path.dirname(outputPath), { recursive: true });
 
   let lastError = null;
@@ -240,6 +242,10 @@ export async function convertToSticker(inputPath, outputPath, options) {
             await convertWithFfmpeg(inputPath, outputPath, { config, profile, animated: true });
           }
         }
+      } else if (family === 'video') {
+        // A single frame is enough for a static sound-sticker cover and keeps
+        // the output far below WhatsApp's animated-sticker size limit.
+        await convertWithFfmpeg(inputPath, outputPath, { config, profile, animated: false });
       } else {
         await convertWithSharp(inputPath, outputPath, {
           config,

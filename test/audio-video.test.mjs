@@ -11,6 +11,7 @@ import {
   readOggOpusDuration,
 } from '../src/sticker/audio-sticker.mjs';
 import { Cooldown } from '../src/domain/dedup.mjs';
+import { AudioStickerError, TransientError } from '../src/util/errors.mjs';
 
 function recordingSender({ failSound = false } = {}) {
   const calls = { stickers: 0, texts: 0, audio: 0, sound: 0 };
@@ -95,62 +96,65 @@ async function makeVoiceNote(filePath) {
   return fs.readFile(filePath);
 }
 
-async function runVideoAudioCase({ sender, audioService }) {
+function fakeMediaClient(filePath, mimetype) {
+  let bytes;
+  return {
+    async getMessageById() {
+      bytes ??= await fs.readFile(filePath);
+      return {
+        hasMedia: true,
+        downloadMedia: async () => ({
+          data: bytes.toString('base64'),
+          mimetype,
+        }),
+      };
+    },
+  };
+}
+
+async function prepareVideoAudioCase({ sender, audioService }) {
   const ctx = await createTestDb({
     users: ['video-audio@c.us'],
     chats: [['video-audio-chat@c.us', 'private', 'AUTO']],
   });
-  try {
-    const video = await makeVideoWithAudio(path.join(ctx.dir, 'source.mp4'));
-    const service = {
-      isReady: () => true,
-      getBotWid: () => 'bot@c.us',
-      getClient: () => ({
-        getMessageById: async () => ({
-          hasMedia: true,
-          downloadMedia: async () => ({
-            data: video.toString('base64'),
-            mimetype: 'video/mp4',
-          }),
-        }),
-      }),
-    };
-    const worker = createJobWorker({
-      service,
-      repos: ctx.repos,
-      queue: ctx.queue,
-      sender,
-      config: ctx.config,
-      logger: silentLogger(),
-      audioService,
-      cooldown: new Cooldown(),
-    });
+  const videoPath = path.join(ctx.dir, 'source.mp4');
+  await makeVideoWithAudio(videoPath);
+  const service = {
+    isReady: () => true,
+    getBotWid: () => 'bot@c.us',
+    getClient: () => fakeMediaClient(videoPath, 'video/mp4'),
+  };
+  const worker = createJobWorker({
+    service,
+    repos: ctx.repos,
+    queue: ctx.queue,
+    sender,
+    config: ctx.config,
+    logger: silentLogger(),
+    audioService,
+    cooldown: new Cooldown(),
+  });
 
-    const { job: ingest } = ctx.queue.enqueue({
-      idempotencyKey: `video-audio-ingest-${Date.now()}-${Math.random()}`,
+  const { job: ingest } = ctx.queue.enqueue({
+    idempotencyKey: `video-audio-ingest-${Date.now()}-${Math.random()}`,
+    chatWaId: 'video-audio-chat@c.us',
+    userWaId: 'video-audio@c.us',
+    type: 'ingest',
+    payload: {
+      sourceMessageId: 'video-source',
+      requestMessageId: 'video-request',
+      kind: 'video_audio',
+      explicitAudio: true,
+      automatic: false,
+      skipRateLimit: true,
       chatWaId: 'video-audio-chat@c.us',
       userWaId: 'video-audio@c.us',
-      type: 'ingest',
-      payload: {
-        sourceMessageId: 'video-source',
-        requestMessageId: 'video-request',
-        kind: 'video_audio',
-        explicitAudio: true,
-        automatic: false,
-        skipRateLimit: true,
-        chatWaId: 'video-audio-chat@c.us',
-        userWaId: 'video-audio@c.us',
-        quotedMessageId: 'video-request',
-      },
-    });
-    const ingestResult = await worker(ingest, { signal: new AbortController().signal });
-    const stickerJob = ctx.repos.jobs.getById(ingestResult.stickerJobId);
-    const result = await worker(stickerJob, { signal: new AbortController().signal });
-    return { result, ctx };
-  } catch (error) {
-    await ctx.cleanup();
-    throw error;
-  }
+      quotedMessageId: 'video-request',
+    },
+  });
+  const ingestResult = await worker(ingest, { signal: new AbortController().signal });
+  const stickerJob = ctx.repos.jobs.getById(ingestResult.stickerJobId);
+  return { ctx, worker, stickerJob };
 }
 
 function embeddedAudioService() {
@@ -175,11 +179,20 @@ function embeddedAudioService() {
   };
 }
 
+function textJobsFor(ctx, chatWaId) {
+  const chat = ctx.repos.chats.getByWaId(chatWaId);
+  return ctx.repos.jobs
+    .listByChat(chat.id, 20)
+    .filter((job) => job.type === 'text')
+    .map((job) => JSON.parse(job.payload_json).text);
+}
+
 test('#audio on a video sends one embedded sound sticker when the bridge works', { timeout: 60_000 }, async () => {
   const sender = recordingSender();
   const audioService = embeddedAudioService();
-  const { result, ctx } = await runVideoAudioCase({ sender, audioService });
+  const { ctx, worker, stickerJob } = await prepareVideoAudioCase({ sender, audioService });
   try {
+    const result = await worker(stickerJob, { signal: new AbortController().signal });
     assert.equal(result.mode, 'embedded');
     assert.ok(result.audioBytes > 0);
     assert.equal(sender.calls.sound, 1);
@@ -192,18 +205,68 @@ test('#audio on a video sends one embedded sound sticker when the bridge works',
   }
 });
 
-test('#audio falls back to a sticker plus voice note when embedded send fails', { timeout: 60_000 }, async () => {
+test('a failed embedded send reports an error and sends no sticker or audio', { timeout: 60_000 }, async () => {
   const sender = recordingSender({ failSound: true });
   const audioService = embeddedAudioService();
-  const { result, ctx } = await runVideoAudioCase({ sender, audioService });
+  const { ctx, worker, stickerJob } = await prepareVideoAudioCase({ sender, audioService });
   try {
-    assert.equal(result.mode, 'fallback');
-    assert.ok(result.audioBytes > 0);
+    await assert.rejects(
+      () => worker(stickerJob, { signal: new AbortController().signal }),
+      (error) => {
+        assert.ok(error instanceof AudioStickerError);
+        assert.equal(error.code, 'AUDIO_STICKER_UNAVAILABLE');
+        assert.equal(error.retryable, false);
+        assert.match(error.userMessage, /لم أُرسل ملصقًا أو مقطع صوت/);
+        return true;
+      },
+    );
+
     assert.equal(sender.calls.sound, 1);
-    assert.equal(sender.calls.stickers, 1);
-    assert.equal(sender.calls.audio, 1);
+    assert.equal(sender.calls.stickers, 0);
+    assert.equal(sender.calls.audio, 0);
     assert.equal(audioService.state.failures, 1);
     assert.equal(audioService.state.successes, 0);
+
+    const notices = textJobsFor(ctx, 'video-audio-chat@c.us');
+    assert.equal(notices.length, 1, 'exactly one clear failure notice');
+    assert.match(notices[0], /لم أُرسل ملصقًا أو مقطع صوت/);
+    assert.doesNotMatch(notices[0], /الوضع الاحتياطي/);
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('an unavailable bridge fails before conversion and sends nothing', { timeout: 60_000 }, async () => {
+  const sender = recordingSender();
+  const audioService = {
+    async ensureBridge() {
+      return { supported: false, reason: 'required internal media-upload modules are unavailable' };
+    },
+    canAttemptEmbedded() {
+      return true;
+    },
+    async processAudioSticker() {
+      throw new Error('the video-audio branch must not use the cover path');
+    },
+  };
+  const { ctx, worker, stickerJob } = await prepareVideoAudioCase({ sender, audioService });
+  try {
+    await assert.rejects(
+      () => worker(stickerJob, { signal: new AbortController().signal }),
+      (error) => {
+        assert.ok(error instanceof AudioStickerError);
+        assert.equal(error.retryable, false);
+        assert.match(error.userMessage, /#sticker/);
+        return true;
+      },
+    );
+    assert.equal(sender.calls.sound, 0);
+    assert.equal(sender.calls.stickers, 0);
+    assert.equal(sender.calls.audio, 0);
+
+    const notices = textJobsFor(ctx, 'video-audio-chat@c.us');
+    assert.equal(notices.length, 1);
+    assert.match(notices[0], /الملصق الصوتي غير متاح/);
   } finally {
     await ctx.cleanup();
   }
@@ -221,25 +284,18 @@ test('reads the duration from a generated Opus/OGG file', { timeout: 60_000 }, a
   }
 });
 
-test('#audio on a voice note works when automatic audio is disabled', { timeout: 60_000 }, async () => {
+test('#audio on a voice note retries clearly when the WhatsApp page is unavailable', { timeout: 60_000 }, async () => {
   const ctx = await createTestDb({
     users: ['voice-audio@c.us'],
     chats: [['voice-audio-chat@c.us', 'private', 'AUTO']],
   });
+  const voicePath = path.join(ctx.dir, 'voice.ogg');
   try {
-    const voice = await makeVoiceNote(path.join(ctx.dir, 'voice.ogg'));
+    await makeVoiceNote(voicePath);
     const service = {
       isReady: () => true,
       getBotWid: () => 'bot@c.us',
-      getClient: () => ({
-        getMessageById: async () => ({
-          hasMedia: true,
-          downloadMedia: async () => ({
-            data: voice.toString('base64'),
-            mimetype: 'audio/ogg',
-          }),
-        }),
-      }),
+      getClient: () => fakeMediaClient(voicePath, 'audio/ogg'),
     };
     const sender = recordingSender();
     const audioService = createAudioStickerService({
@@ -279,12 +335,19 @@ test('#audio on a voice note works when automatic audio is disabled', { timeout:
     const ingestResult = await worker(ingest, { signal: new AbortController().signal });
     const stickerJob = ctx.repos.jobs.getById(ingestResult.stickerJobId);
     assert.equal(stickerJob.type, 'audio_sticker');
-    const result = await worker(stickerJob, { signal: new AbortController().signal });
 
-    assert.equal(result.mode, 'fallback');
-    assert.ok(result.audioBytes > 0);
-    assert.equal(sender.calls.stickers, 1);
-    assert.equal(sender.calls.audio, 1);
+    await assert.rejects(
+      () => worker(stickerJob, { signal: new AbortController().signal }),
+      (error) => {
+        assert.ok(error instanceof TransientError);
+        assert.equal(error.retryable, true);
+        assert.match(error.userMessage, /تعذّر الوصول إلى واتساب/);
+        return true;
+      },
+    );
+    assert.equal(sender.calls.sound, 0);
+    assert.equal(sender.calls.stickers, 0);
+    assert.equal(sender.calls.audio, 0);
   } finally {
     await ctx.cleanup();
   }
@@ -295,20 +358,13 @@ test('#audio on a voice note prefers one embedded sound sticker', { timeout: 60_
     users: ['voice-embedded@c.us'],
     chats: [['voice-embedded-chat@c.us', 'private', 'AUTO']],
   });
+  const voicePath = path.join(ctx.dir, 'voice.ogg');
   try {
-    const voice = await makeVoiceNote(path.join(ctx.dir, 'voice.ogg'));
+    await makeVoiceNote(voicePath);
     const service = {
       isReady: () => true,
       getBotWid: () => 'bot@c.us',
-      getClient: () => ({
-        getMessageById: async () => ({
-          hasMedia: true,
-          downloadMedia: async () => ({
-            data: voice.toString('base64'),
-            mimetype: 'audio/ogg',
-          }),
-        }),
-      }),
+      getClient: () => fakeMediaClient(voicePath, 'audio/ogg'),
     };
     const sender = recordingSender();
     const state = { successes: 0, failures: 0 };
@@ -379,69 +435,44 @@ test('#audio on a voice note prefers one embedded sound sticker', { timeout: 60_
   }
 });
 
-test('#audio on a video sends an animated sticker plus a separate voice note', { timeout: 60_000 }, async () => {
-  const ctx = await createTestDb({
-    users: ['video-audio@c.us'],
-    chats: [['video-audio-chat@c.us', 'private', 'AUTO']],
-  });
+test('a send failure does not permanently disable the sound-sticker bridge', async () => {
+  const ctx = await createTestDb();
   try {
-    const video = await makeVideoWithAudio(path.join(ctx.dir, 'source.mp4'));
-    const service = {
-      isReady: () => true,
-      getBotWid: () => 'bot@c.us',
-      getClient: () => ({
-        getMessageById: async () => ({
-          hasMedia: true,
-          downloadMedia: async () => ({
-            data: video.toString('base64'),
-            mimetype: 'video/mp4',
-          }),
-        }),
-      }),
-    };
-    const sender = recordingSender();
-    const worker = createJobWorker({
-      service,
-      repos: ctx.repos,
-      queue: ctx.queue,
-      sender,
+    const service = createAudioStickerService({
       config: ctx.config,
       logger: silentLogger(),
-      audioService: {
-        getCapability: () => ({ supported: false }),
-        async processAudioSticker() {
-          throw new Error('the video-audio branch must not use the cover path');
-        },
-      },
-      cooldown: new Cooldown(),
+      getClient: () => ({}),
     });
+    service.markEmbeddedFailure('sound upload failed');
+    assert.equal(service.canAttemptEmbedded(), true);
+    assert.equal(service.getDisabledReason(), null);
+  } finally {
+    await ctx.cleanup();
+  }
+});
 
-    const { job: ingest } = ctx.queue.enqueue({
-      idempotencyKey: 'video-audio-ingest',
-      chatWaId: 'video-audio-chat@c.us',
-      userWaId: 'video-audio@c.us',
-      type: 'ingest',
-      payload: {
-        sourceMessageId: 'video-source',
-        requestMessageId: 'video-request',
-        kind: 'video_audio',
-        explicitAudio: true,
-        automatic: false,
-        skipRateLimit: true,
-        chatWaId: 'video-audio-chat@c.us',
-        userWaId: 'video-audio@c.us',
-        quotedMessageId: 'video-request',
-      },
+test('resetBridge clears a previously disabled bridge state', async () => {
+  const ctx = await createTestDb();
+  try {
+    const page = {
+      evaluate: async () => ({
+        supported: false,
+        reason: 'required internal media-upload modules are unavailable',
+        evidence: [],
+      }),
+    };
+    const service = createAudioStickerService({
+      config: ctx.config,
+      logger: silentLogger(),
+      getClient: () => ({ pupPage: page }),
     });
-    const ingestResult = await worker(ingest, { signal: new AbortController().signal });
-    const stickerJob = ctx.repos.jobs.getById(ingestResult.stickerJobId);
-    assert.equal(stickerJob.type, 'audio_sticker');
-    const result = await worker(stickerJob, { signal: new AbortController().signal });
+    await service.ensureBridge();
+    assert.equal(service.canAttemptEmbedded(), false);
+    assert.ok(service.getDisabledReason());
 
-    assert.equal(result.mode, 'fallback');
-    assert.ok(result.audioBytes > 0);
-    assert.equal(sender.calls.stickers, 1);
-    assert.equal(sender.calls.audio, 1);
+    service.resetBridge();
+    assert.equal(service.canAttemptEmbedded(), true);
+    assert.equal(service.getDisabledReason(), null);
   } finally {
     await ctx.cleanup();
   }

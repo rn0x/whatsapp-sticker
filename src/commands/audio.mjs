@@ -1,5 +1,6 @@
 import { replyText, messageIdOf } from './helpers.mjs';
 import { audioTargetKind, hasConvertibleMedia } from '../whatsapp/triggers.mjs';
+import { markAudioRequested } from '../domain/audio-requests.mjs';
 
 export async function audioCommand(ctx) {
   const current = ctx.message;
@@ -30,6 +31,27 @@ export async function audioCommand(ctx) {
   const requestId = messageIdOf(current);
   const targetId = messageIdOf(target);
   const kind = audioTargetKind(target);
+
+  // An automatic sticker job for this same video may still be running. Mark
+  // the source before enqueueing so that job can recognise the explicit audio
+  // request and avoid sending a second, normal sticker.
+  markAudioRequested(ctx.chatWaId, targetId);
+
+  // Audio stickers involve a download plus an ffmpeg pass, and the embedded
+  // WhatsApp bridge is slow on some videos. In private chats, acknowledge the
+  // request immediately so the user knows it was received. In groups, the
+  // sticker itself is the confirmation and an extra message would be noisy.
+  if (!ctx.isGroup) {
+    try {
+      replyText(ctx, '⏳ استلمت طلب الملصق الصوتي. جاري المعالجة، وسيصلك الملصق هنا.', {
+        suffix: 'audio-ack',
+        priority: 8,
+      });
+    } catch (error) {
+      ctx.logger.warn({ err: error.message }, 'failed to enqueue audio acknowledgement');
+    }
+  }
+
   const { job, created } = ctx.queue.enqueue({
     idempotencyKey: `audio-ingest:${ctx.chatWaId}:${ctx.userWaId}:${requestId}`,
     chatWaId: ctx.chatWaId,

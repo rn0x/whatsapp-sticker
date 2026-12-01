@@ -43,7 +43,7 @@ function mediaMessage({ id, type, hasMedia = true, body = '#audio' }) {
   };
 }
 
-test('#audio queues a video for the video-audio fallback', async () => {
+test('#audio queues a video for video-audio conversion', async () => {
   const ctx = await createTestDb({
     users: ['audio-chat@c.us'],
     chats: [['audio-chat@c.us', 'private', 'AUTO']],
@@ -62,6 +62,57 @@ test('#audio queues a video for the video-audio fallback', async () => {
     assert.equal(payload.explicitAudio, true);
     assert.equal(payload.sourceMessageId, 'audio-command-1');
     assert.equal(payload.requestMessageId, 'audio-command-1');
+
+    const ack = jobs
+      .filter((job) => job.type === 'text')
+      .map((job) => JSON.parse(job.payload_json))
+      .find((item) => item.text.includes('استلمت طلب الملصق الصوتي'));
+    assert.ok(ack, 'private commands should acknowledge the request immediately');
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('#audio accepts a video document', async () => {
+  const ctx = await createTestDb({
+    users: ['audio-chat@c.us'],
+    chats: [['audio-chat@c.us', 'private', 'AUTO']],
+  });
+  try {
+    const message = mediaMessage({ id: 'audio-document-video', type: 'document' });
+    message.mimetype = 'video/mp4';
+    message.filename = 'clip.mp4';
+    const result = await audioCommand(commandContext(ctx, message));
+    assert.equal(result.queued, true);
+
+    const chat = ctx.repos.chats.getByWaId('audio-chat@c.us');
+    const ingest = ctx.repos.jobs
+      .listByChat(chat.id, 20)
+      .find((job) => job.type === 'ingest');
+    assert.ok(ingest);
+    assert.equal(JSON.parse(ingest.payload_json).kind, 'video_audio');
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('#audio accepts an audio document', async () => {
+  const ctx = await createTestDb({
+    users: ['audio-chat@c.us'],
+    chats: [['audio-chat@c.us', 'private', 'AUTO']],
+  });
+  try {
+    const message = mediaMessage({ id: 'audio-document-voice', type: 'document' });
+    message.filename = 'voice.ogg';
+    const result = await audioCommand(commandContext(ctx, message));
+    assert.equal(result.queued, true);
+
+    const chat = ctx.repos.chats.getByWaId('audio-chat@c.us');
+    const ingest = ctx.repos.jobs
+      .listByChat(chat.id, 20)
+      .find((job) => job.type === 'ingest');
+    assert.ok(ingest);
+    assert.equal(JSON.parse(ingest.payload_json).kind, 'audio');
   } finally {
     await ctx.cleanup();
   }

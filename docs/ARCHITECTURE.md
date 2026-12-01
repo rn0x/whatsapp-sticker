@@ -87,7 +87,7 @@ Job types:
 | `text` | Any user-facing message: replies, welcome, notices, admin alerts |
 | `ingest` | Download the WhatsApp media, detect its real type, hash it, cache it, then enqueue the conversion job |
 | `sticker` | Reserve quota, convert/reuse a WebP, send it, consume quota |
-| `audio_sticker` | Audio fallback/experimental variant of `sticker`; automatic audio is feature-flagged, while explicit `#audio` can request it on demand |
+| `audio_sticker` | Experimental audio variant of `sticker`; automatic audio is feature-flagged, while explicit `#audio` can request it on demand. Failure produces a clear error, never a partial sticker/voice pair |
 
 Two-phase processing separates expensive network I/O from expensive CPU work
 and gives a stable fingerprint before scheduling conversion:
@@ -255,16 +255,19 @@ comes from SHA-256 and the media cache.
 - Allowed audio types: OGG, Opus, MPEG, MP4, AAC, WAV, WebM.
 - Audio sticker requests use the same validated source. Automatic audio
   handling is feature-flagged. Explicit `#audio` extracts the Opus/OGG track and
-  tries an experimental internal WhatsApp Web upload bridge to attach it to the
-  sticker as one message. If the bridge is unavailable or fails, it falls back to
-  an animated/cover sticker plus a separate voice note because
-  `whatsapp-web.js@1.34.8` does not expose official `stickerAudio` support.
+  uses an experimental internal WhatsApp Web upload bridge to attach it to the
+  sticker as one message. `whatsapp-web.js@1.34.8` does not expose official
+  `stickerAudio` support, so if the bridge is unavailable or the send fails the
+  job raises an `AudioStickerError` and the user receives one clear Arabic
+  error. No sticker and no voice note are sent as a fallback.
 - The sound-sticker bridge is best-effort and not a public API. It calls
   `client.pupPage.evaluate` to upload the audio through
   `WAWebUploadManager.encryptAndUpload`, attaches the resulting `stickerAudio`
   reference through the message `extra` options, and forces the
-  `WAWebSoundStickerGating` checks when that module exists. Any failure logs a
-  warning, disables the bridge for the process, and sends the fallback pair.
+  `WAWebSoundStickerGating` checks when that module exists. A send failure logs
+  a warning but does not permanently disable the bridge; it is re-probed after
+  a reconnect and on the next attempt. Uncertain send failures are non-retryable
+  to prevent duplicate messages.
 - `MAX_INPUT_MB` (default 16 MB) is enforced both after download and again in
   the conversion path.
 - Unrecognised or corrupt data raises `UnsupportedMediaError` /

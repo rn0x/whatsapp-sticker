@@ -24,23 +24,26 @@ This is the most important caveat in the project.
 - The bridge forces the `WAWebSoundStickerGating` creation/consumption/playback
   checks to `true` when that module exists. This is fragile and can break with
   any WhatsApp Web update.
-- If the probe or upload fails, the reason is logged, the bridge is disabled
-  for the current process, and the safe fallback is used.
-- Safe fallback: a normal sticker **plus a separate Opus/OGG voice note**. For
-  `#audio` on a video, the normal sticker is the animated video; for a voice
-  note, it is a generated cover. If even that fails, the job retries then
-  dead-letters instead of crashing the bot.
+- If the probe or upload fails, the reason is logged and the user receives a
+  clear Arabic error. No sticker and no separate voice note are sent.
+- A failed send is treated as uncertain: the job is not retried and no partial
+  output is sent, so the user never receives a duplicate or a mismatched pair.
+- A single send failure does not permanently disable the bridge; it is probed
+  again after a reconnect and on the next `#audio` request.
 
 Audio constraints: ≤ 10 s, ≤ 1 MB, Opus/OGG output. ffmpeg can extract the
 audio track from common containers/codecs (MP3, WAV, AAC/MP4, OGG, WebM).
 A normal video or `#sticker` on a video is an animated sticker **without audio**.
 Use `#audio` to request the sound-sticker path.
 
-To force the two-message fallback without probing the page:
+To disable the experimental bridge entirely:
 
 ```dotenv
 AUDIO_STICKER_EXPERIMENTAL=false
 ```
+
+In that case `#audio` replies that sound stickers are unavailable, while
+`#sticker` continues to work normally.
 
 To allow automatic audio processing as well as explicit `#audio`:
 
@@ -48,9 +51,9 @@ To allow automatic audio processing as well as explicit `#audio`:
 ENABLE_AUDIO_STICKERS=true
 ```
 
-Watch for `embedded sound sticker failed; falling back for this session` in
-logs. Do not document or advertise audio stickers as a supported WhatsApp
-feature.
+Watch for `embedded sound sticker send failed; no fallback will be sent` and
+`keeping the bridge enabled for the next attempt` in logs. Do not document or
+advertise audio stickers as a supported WhatsApp feature.
 
 ## Startup and configuration
 

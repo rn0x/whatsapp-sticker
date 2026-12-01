@@ -93,6 +93,15 @@ export async function prepareSoundStickerPayload(
     throw new UnsupportedMediaError('WhatsApp page is unavailable for sound sticker upload');
   }
 
+  // WhatsApp's stickerAudio.duration field is an integer number of seconds.
+  // Passing a fractional duration (for example 9.4 from a 9.38s video) makes
+  // the server accept the local message but silently drop it (ack stays 0).
+  const parsedDuration = Number(audioDuration);
+  const normalizedDuration =
+    Number.isFinite(parsedDuration) && parsedDuration > 0
+      ? Math.max(1, Math.round(parsedDuration))
+      : 5;
+
   const result = await page.evaluate(
     async (payload) => {
       const wwebjs = window.WWebJS;
@@ -205,7 +214,7 @@ export async function prepareSoundStickerPayload(
       stickerBase64,
       audioBase64,
       audioMime,
-      audioDuration,
+      audioDuration: normalizedDuration,
       gatingFunctions: SOUND_GATING_FUNCTIONS,
     },
   );

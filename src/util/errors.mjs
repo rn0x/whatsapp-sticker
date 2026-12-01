@@ -74,6 +74,20 @@ export class CorruptMediaError extends AppError {
   }
 }
 
+export class AudioStickerError extends AppError {
+  constructor(message = 'Audio sticker unavailable', options = {}) {
+    super(message, {
+      code: 'AUDIO_STICKER_UNAVAILABLE',
+      userMessage:
+        options.userMessage ??
+        'تعذّر إنشاء الملصق الصوتي الآن. لم أُرسل أي ملصق أو صوت بديل. أعد المحاولة لاحقًا، أو ردّ على الرسالة بالأمر #sticker للحصول على ملصق عادي.',
+      retryable: false,
+      expose: true,
+      ...options,
+    });
+  }
+}
+
 export class QuotaExceededError extends AppError {
   constructor(retryAfterMs, options = {}) {
     const minutes = Math.max(1, Math.ceil(retryAfterMs / 60_000));

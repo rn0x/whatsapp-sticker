@@ -106,12 +106,12 @@ async function main() {
   await audioService.init();
   if (!config.features.audioStickers) {
     logger.info(
-      'automatic audio stickers are disabled; explicit #audio still tries the embedded sound-sticker path with a safe fallback',
+      'automatic audio stickers are disabled; explicit #audio still tries the embedded sound-sticker path and reports a clear error when it cannot send',
     );
   }
   if (config.features.audioExperimental) {
     logger.info(
-      'embedded sound-sticker bridge is enabled; #audio tries it before the sticker-plus-voice-note fallback',
+      'embedded sound-sticker bridge is enabled; #audio sends only the sound sticker and never a sticker/voice fallback',
     );
   }
 
@@ -133,6 +133,9 @@ async function main() {
 
   let schedulerStarted = false;
   service.onReady(() => {
+    // A reconnect can change which internal WhatsApp modules are exposed.
+    // Re-probe the experimental bridge instead of keeping stale state.
+    audioService.resetBridge?.();
     if (schedulerStarted) scheduler.resume();
     else {
       schedulerStarted = true;

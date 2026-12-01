@@ -20,6 +20,11 @@ test('sender uploads audio metadata and attaches it to the sticker payload', asy
     const client = {
       pupPage: {
         async evaluate(_fn, payload) {
+          // The delivery check passes the sent message id as a string; the
+          // upload preparation passes the media payload object.
+          if (typeof payload === 'string') {
+            return { ack: 2, type: 'sticker', hasStickerAudio: true };
+          }
           evaluatePayload = payload;
           return {
             isAnimated: true,
@@ -60,13 +65,13 @@ test('sender uploads audio metadata and attaches it to the sticker payload', asy
           categories: ['🙂'],
         },
         quotedMessageId: 'quoted-id',
-        audioDuration: 1.2,
+        audioDuration: 9.4,
       },
     );
 
     assert.equal(result.id._serialized, 'sent-message');
     assert.equal(evaluatePayload.audioMime, SOUND_STICKER_AUDIO_MIME);
-    assert.equal(evaluatePayload.audioDuration, 1.2);
+    assert.equal(evaluatePayload.audioDuration, 9, 'fractional audio durations must be rounded to an integer');
     assert.equal(sent.chatId, 'chat@c.us');
     assert.equal(sent.media.mimetype, 'image/webp');
     assert.equal(sent.options.sendMediaAsSticker, true);
@@ -77,6 +82,64 @@ test('sender uploads audio metadata and attaches it to the sticker payload', asy
     assert.equal(sent.options.extra.firstFrameLength, 42);
     assert.equal(sent.options.extra.stickerAudio.directPath, '/audio/direct');
     assert.equal(sent.options.extra.stickerAudio.mimetype, SOUND_STICKER_AUDIO_MIME);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test('sender refuses to report success when WhatsApp rejects the sound sticker', async () => {
+  const dir = await makeTempDir('sound-rejected');
+  try {
+    const config = testConfig(dir);
+    const stickerPath = path.join(dir, 'sticker.webp');
+    const audioPath = path.join(dir, 'audio.ogg');
+    await fs.writeFile(stickerPath, Buffer.from('RIFF0000WEBP'));
+    await fs.writeFile(audioPath, Buffer.from('OggS0000'));
+
+    let sends = 0;
+    const client = {
+      pupPage: {
+        async evaluate(_fn, payload) {
+          if (typeof payload === 'string') {
+            return { ack: -1, type: 'sticker', isUnsentMedia: true };
+          }
+          return {
+            stickerAudio: {
+              directPath: '/audio/direct',
+              deprecatedMms3Url: 'https://media.example/audio',
+              mediaKey: 'media-key',
+              mediaKeyTimestamp: 123,
+              filehash: 'filehash',
+              encFilehash: 'encfilehash',
+              size: 8,
+              mimetype: payload.audioMime,
+              duration: 1,
+            },
+          };
+        },
+      },
+      async sendMessage() {
+        sends += 1;
+        return { id: { _serialized: 'rejected-message' } };
+      },
+    };
+    const sender = createSender({
+      service: { isReady: () => true, getClient: () => client },
+      config,
+      logger: silentLogger(),
+    });
+
+    await assert.rejects(
+      () => sender.sendSoundSticker('chat@c.us', stickerPath, audioPath),
+      (error) => {
+        assert.equal(error.name, 'AudioStickerError');
+        assert.equal(error.code, 'AUDIO_STICKER_UNAVAILABLE');
+        assert.equal(error.retryable, false);
+        assert.match(error.userMessage, /لم يتمكن البوت من تأكيد إرسال الملصق الصوتي/);
+        return true;
+      },
+    );
+    assert.equal(sends, 1, 'a rejected send must not be retried automatically');
   } finally {
     await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }

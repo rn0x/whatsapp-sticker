@@ -53,6 +53,29 @@ export function isAudioMedia(message) {
   return ['audio', 'ptt'].includes(message.type);
 }
 
+function declaredMime(message) {
+  return String(message?.mimetype ?? message?._data?.mimetype ?? '').toLowerCase();
+}
+
+function documentKind(message) {
+  if (message?.type !== 'document') return null;
+  const mime = declaredMime(message);
+  const filename = String(message?.filename ?? message?._data?.filename ?? '').toLowerCase();
+  if (
+    mime.startsWith('video/') ||
+    /\.(mp4|mov|m4v|mkv|webm|avi|3gp|3g2)$/i.test(filename)
+  ) {
+    return 'video_audio';
+  }
+  if (
+    mime.startsWith('audio/') ||
+    /\.(ogg|opus|mp3|m4a|aac|wav|flac|amr)$/i.test(filename)
+  ) {
+    return 'audio';
+  }
+  return null;
+}
+
 export function audioTargetKind(message) {
   if (!message) return null;
   // Use the message type rather than hasMedia here. Quoted-message models from
@@ -63,11 +86,13 @@ export function audioTargetKind(message) {
   // A GIF is a silent video. Only real videos are candidates for an audio
   // sticker; images and existing stickers have no audio track.
   if (message.type === 'video' && !message.isGif) return 'video_audio';
-  return null;
+  // WhatsApp also lets users send a video or voice file as a document. Those
+  // are valid #audio inputs even though their type is "document".
+  return documentKind(message);
 }
 
 export function hasConvertibleMedia(message) {
-  return isVisualMedia(message) || isAudioMedia(message);
+  return isVisualMedia(message) || isAudioMedia(message) || Boolean(documentKind(message));
 }
 
 export function detectMention({ message, botWid, botNumber, isGroup }) {

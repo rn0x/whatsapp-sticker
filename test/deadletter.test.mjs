@@ -2,6 +2,89 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestDb, silentLogger } from './helpers/db.mjs';
 import { createDeadLetterHandler } from '../src/queue/worker.mjs';
+import { TransientError } from '../src/util/errors.mjs';
+
+test('dead media jobs notify the user once, even when no admin is configured', async () => {
+  const ctx = await createTestDb({
+    users: ['actor@c.us'],
+    chats: [['actor-chat@c.us', 'private', 'AUTO']],
+  });
+  try {
+    const onDead = createDeadLetterHandler({
+      repos: ctx.repos,
+      config: ctx.config,
+      logger: silentLogger(),
+      queue: ctx.queue,
+    });
+    const chat = ctx.repos.chats.getByWaId('actor-chat@c.us');
+    const { job } = ctx.queue.enqueue({
+      idempotencyKey: 'dead-audio-source',
+      chatWaId: 'actor-chat@c.us',
+      userWaId: 'actor@c.us',
+      type: 'ingest',
+      payload: {
+        kind: 'video_audio',
+        chatWaId: 'actor-chat@c.us',
+        userWaId: 'actor@c.us',
+        quotedMessageId: 'command-id',
+      },
+    });
+
+    const error = new TransientError('download failed', {
+      expose: true,
+      userMessage: 'تعذّر تنزيل الفيديو. أعد إرساله ثم ردّ عليه #audio.',
+    });
+    await onDead(job, error);
+    await onDead(job, error);
+
+    const textJobs = ctx.repos.jobs
+      .listByChat(chat.id, 20)
+      .filter((row) => row.type === 'text');
+    assert.equal(textJobs.length, 1, 'the user notice is queued once');
+    const payload = JSON.parse(textJobs[0].payload_json);
+    assert.equal(payload.text, error.userMessage);
+    assert.equal(payload.quotedMessageId, 'command-id');
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('dead audio jobs without a user-facing error still explain what to do', async () => {
+  const ctx = await createTestDb({
+    users: ['actor@c.us'],
+    chats: [['actor-chat@c.us', 'private', 'AUTO']],
+  });
+  try {
+    const onDead = createDeadLetterHandler({
+      repos: ctx.repos,
+      config: ctx.config,
+      logger: silentLogger(),
+      queue: ctx.queue,
+    });
+    const chat = ctx.repos.chats.getByWaId('actor-chat@c.us');
+    const { job } = ctx.queue.enqueue({
+      idempotencyKey: 'dead-audio-sticker',
+      chatWaId: 'actor-chat@c.us',
+      userWaId: 'actor@c.us',
+      type: 'audio_sticker',
+      payload: {
+        sourceKind: 'video_audio',
+        chatWaId: 'actor-chat@c.us',
+        userWaId: 'actor@c.us',
+      },
+    });
+
+    await onDead(job, new TransientError('send failed'));
+
+    const textJobs = ctx.repos.jobs
+      .listByChat(chat.id, 20)
+      .filter((row) => row.type === 'text');
+    assert.equal(textJobs.length, 1);
+    assert.match(JSON.parse(textJobs[0].payload_json).text, /الملصق الصوتي/);
+  } finally {
+    await ctx.cleanup();
+  }
+});
 
 test('dead letters enqueue durable admin alerts without recursive alerts', async () => {
   const ctx = await createTestDb({

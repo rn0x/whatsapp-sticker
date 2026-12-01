@@ -79,22 +79,28 @@ message, either attached to the command message or quoted in a reply.
 ```
 
 `whatsapp-web.js@1.34.8` has no official `stickerAudio` option, so the bot uses
-an experimental internal WhatsApp Web bridge when available. `#audio` first
-tries to upload the extracted Opus/OGG audio and attach it to the sticker in a
-single message. If the bridge is unavailable or fails, it falls back safely:
+an experimental internal WhatsApp Web bridge when available. `#audio` uploads
+the extracted Opus/OGG audio and attaches it to the sticker in a single message.
+There is **no** sticker-plus-voice-note fallback:
 
-| Input | Preferred output | Fallback |
-|---|---|---|
-| video | animated sticker with embedded sound | animated sticker + separate voice note |
-| voice/audio message | generated cover sticker with embedded sound | cover sticker + separate voice note |
-| image, GIF, or existing sticker | Arabic explanation that it has no audio | same |
+| Input | Result |
+|---|---|
+| video | one animated sticker with embedded sound |
+| voice/audio message | one generated cover sticker with embedded sound |
+| image, GIF, or existing sticker | Arabic explanation that it has no audio |
+
+If the bridge is unavailable or the send fails, the bot replies with a clear
+Arabic error and sends neither a sticker nor a voice note. An uncertain send is
+not retried, so the user never receives a duplicate. A transient failure does
+not permanently disable the bridge; it is re-probed on reconnect and on the
+next attempt.
 
 The explicit command works even when `ENABLE_AUDIO_STICKERS=false`; that flag
 only controls automatic handling of incoming audio messages.
 `AUDIO_STICKER_EXPERIMENTAL=true` (default) enables the bridge attempt; set it
-to `false` to force the two-message fallback. The bridge is not an official API
-and may break after a WhatsApp Web update. The output is still subject to quota
-and the normal job pipeline.
+to `false` to disable it, in which case `#audio` replies that sound stickers are
+unavailable. The bridge is not an official API and may break after a WhatsApp
+Web update. The output is still subject to quota and the normal job pipeline.
 
 ### `#name <text>`
 

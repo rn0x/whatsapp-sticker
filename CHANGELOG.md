@@ -12,9 +12,11 @@ All notable changes to this project are documented here.
 - Image, video, GIF and WebP sticker pipeline (512×512, ≤ 1 MB).
 - Arabic onboarding, English commands and per-user/group/global rights.
 - Group modes: `OFF`, `AUTO`, `MENTION_ONLY`, `COMMAND_ONLY`.
-- Experimental embedded sound stickers via an internal WhatsApp Web bridge,
-  with automatic safe fallback to a sticker plus a separate voice note.
-- `#audio` / `sound` on videos and voice notes.
+- Experimental embedded sound stickers via an internal WhatsApp Web bridge. If
+  the bridge or the send fails, the bot replies with a clear Arabic error and
+  sends no partial sticker or voice note; there is no two-message fallback.
+- `#audio` / `sound` on videos, voice notes and media documents (including
+  video/audio files sent as WhatsApp documents).
 - Group welcome on `group_join` and first-message fallback.
 - `/healthz`, `/readyz`, `/metrics`, structured pino logs.
 - Docker Compose, systemd/PM2 deployment notes and full documentation.

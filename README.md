@@ -162,7 +162,7 @@ docker compose logs -f sticker-bot
 | `STICKER_MAX_BYTES` | `1048576` | أقصى حجم ملصق |
 | `ENABLE_HTTP` | `true` | خادم الصحة والمقاييس |
 | `ENABLE_AUDIO_STICKERS` | `false` | معالجة صوتية تلقائية تجريبية — أمر `#audio` يعمل دائمًا |
-| `AUDIO_STICKER_EXPERIMENTAL` | `true` | محاولة دمج الصوت داخل الملصق قبل البديل الآمن |
+| `AUDIO_STICKER_EXPERIMENTAL` | `true` | محاولة دمج الصوت داخل الملصق؛ عند الفشل تُرسل رسالة خطأ واضحة بلا بديل جزئي |
 
 قاعدة البيانات والوسائط والجلسة تُحفظ افتراضيًا في `data/` و`.wwebjs_auth/`.
 احتفظ بهما، ولا ترفعهما إلى Git (`.gitignore` يمنع ذلك).
@@ -271,23 +271,24 @@ settings / DEFAULT_STICKER_NAME
   مفعّل بالفعل.
 - **الأمر `#audio` متاح دائمًا عند الطلب**: ردّ على فيديو أو رسالة صوتية
   بالأمر `#audio` (أو `sound`)، أو أرسل الوسائط مع الأمر كتعليق.
-  - يحاول أولًا رفع الصوت وربطه بالملصق في رسالة واحدة (embedded sound sticker).
-  - إذا لم يتوفر الجسر الداخلي أو فشل، يعود تلقائيًا إلى البديل الآمن:
-    ملصق + رسالة صوتية منفصلة.
+  - يرسل ملصقًا صوتيًا واحدًا فقط: يُرفع الصوت ويُدمج مع الملصق في رسالة واحدة
+    (embedded sound sticker).
+  - **لا يوجد بديل من ملصق ورسالة صوتية منفصلين.** إذا لم يتوفر الجسر أو فشل
+    الإرسال، تصلك رسالة خطأ عربية واضحة، ولا يُرسل أي ملصق أو صوت جزئي.
   - يمكن استخدامه حتى لو كانت المعالجة التلقائية مغلقة.
 - `AUDIO_STICKER_EXPERIMENTAL=true` (الافتراضي) يسمح بمحاولة الجسر الداخلي.
-  اجعله `false` لفرض البديل المكوّن من رسالتين دون محاولة.
-- عند أول فشل يُسجّل `warn` ويُعطّل الجسر لهذه الجلسة، ثم يستمر البديل الآمن.
+  اجعله `false` لتعطيل المحاولة؛ سيرد `#audio` بأن الميزة غير متاحة.
+- لا يُعطّل الجسر بعد فشل عابر؛ يعاد فحصه عند كل إعادة اتصال وعند المحاولة التالية.
 - الجسر قد ينكسر مع أي تحديث لواتساب؛ لا تعتبره API رسميًا.
-- البديل الآمن: ملصق + رسالة صوتية منفصلة (Opus/OGG ≤ 10 ثوانٍ و≤ 1MB).
+- حدود الصوت: Opus/OGG ≤ 10 ثوانٍ و≤ 1MB.
 
 الفرق المهم:
 
 | الطلب | النتيجة |
 |---|---|
 | فيديو عادي أو `#sticker` | ملصق متحرك **بدون صوت** |
-| `#audio` على فيديو | ملصق متحرك بصوت مدمج، أو ملصق + مقطع صوتي منفصل عند فشل الجسر |
-| `#audio` على رسالة صوتية | ملصق غلاف بصوت مدمج، أو ملصق + مقطع صوتي منفصل عند فشل الجسر |
+| `#audio` على فيديو | ملصق متحرك بصوت مدمج، أو رسالة خطأ واضحة دون إرسال أي شيء |
+| `#audio` على رسالة صوتية | ملصق غلاف بصوت مدمج، أو رسالة خطأ واضحة دون إرسال أي شيء |
 | صورة أو ملصق موجود مع `#audio` | رسالة توضيحية: لا يحتوي صوتًا |
 
 اقرأ [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md).
@@ -298,8 +299,8 @@ settings / DEFAULT_STICKER_NAME
 |---|---|---|
 | صورة | `#sticker` أو إرسال مباشر في `AUTO` | ملصق WebP 512×512 |
 | فيديو | `#sticker` | ملصق متحرك بدون صوت |
-| فيديو | `#audio` | ملصق صوتي واحد أو ملصق + فويس |
-| رسالة صوتية | `#audio` | ملصق غلاف بصوت أو ملصق + فويس |
+| فيديو | `#audio` | ملصق صوتي واحد، أو رسالة خطأ واضحة |
+| رسالة صوتية | `#audio` | ملصق غلاف بصوت، أو رسالة خطأ واضحة |
 | GIF / WebP | `#sticker` | ملصق متحرك/ثابت |
 | مجموعة | `#mode auto` | تحويل تلقائي (مشرف فقط) |
 | حقوق | `#name` / `#author` | اسم ومؤلف الحزمة |
@@ -473,10 +474,11 @@ Features include English commands with Arabic replies, per-user/group/global
 rights inheritance, private and group chat modes, one-time onboarding, pino
 JSON logs, `/healthz`, `/readyz`, `/metrics`, Docker Compose, systemd and PM2
 examples. Audio stickers are **not** officially supported by
-`whatsapp-web.js@1.34.8`; the feature is opt-in, capability-detected, and falls
-back to a normal sticker plus a separate voice note. The explicit `#audio`
-command (or `sound`) can request this fallback for a video or voice note on
-demand, without enabling automatic audio processing.
+`whatsapp-web.js@1.34.8`; the feature is opt-in and capability-detected. The
+explicit `#audio` command (or `sound`) sends a single embedded sound sticker,
+and if the experimental bridge or the send fails, the bot replies with a clear
+error and sends no partial sticker or voice note — there is no two-message
+fallback.
 
 **Links:** [Landing page](https://rn0x.github.io/whatsapp-sticker/) ·
 [Bot](https://wa.me/966569697241) ·

@@ -4,11 +4,14 @@ import { enforceRateLimit } from '../domain/ratelimit.mjs';
 import { reserveQuota, consumeQuota, releaseQuota } from '../domain/quota.mjs';
 import { resolveRights } from '../domain/settings.mjs';
 import { stickerCacheKey } from '../domain/dedup.mjs';
+import { isAudioRequested } from '../domain/audio-requests.mjs';
+import { sleep } from '../util/clock.mjs';
 import { convertToSticker, detectMediaType } from '../sticker/pipeline.mjs';
 import { extractAudio } from '../sticker/audio-sticker.mjs';
 import { SOUND_STICKER_AUDIO_MIME } from '../sticker/sound-sticker.mjs';
 import {
   isAppError,
+  AudioStickerError,
   TransientError,
   UnsupportedMediaError,
   MediaTooLargeError,
@@ -30,6 +33,22 @@ function payloadOf(job) {
   } catch {
     return {};
   }
+}
+
+// Videos are often followed by a separate "#audio" reply. Give that reply a
+// brief window to arrive before an automatic video-to-sticker job sends, so the
+// user gets the sound sticker they asked for instead of a normal sticker plus a
+// sound sticker.
+const AUTO_VIDEO_AUDIO_GRACE_MS = 3_000;
+const EXPLICIT_AUDIO_DEDUPE_MS = 30_000;
+
+function isAudioPayload(payload) {
+  return (
+    payload?.kind === 'audio' ||
+    payload?.kind === 'video_audio' ||
+    payload?.sourceKind === 'audio' ||
+    payload?.sourceKind === 'video_audio'
+  );
 }
 
 export function createJobWorker({
@@ -67,7 +86,7 @@ export function createJobWorker({
   }
 
   function missingSourceError(payload, message) {
-    if (payload.kind === 'audio' || payload.kind === 'video_audio') {
+    if (isAudioPayload(payload)) {
       return new UnsupportedMediaError(message, {
         userMessage:
           'تعذّر تنزيل الصوت من الرسالة. قد تكون قديمة أو لم تعد متاحة. أعد إرسالها ثم ردّ عليها بالأمر #audio.',
@@ -76,13 +95,22 @@ export function createJobWorker({
     return new UnsupportedMediaError(message);
   }
 
+  function transientSourceError(payload, message) {
+    return new TransientError(message, {
+      expose: true,
+      userMessage: isAudioPayload(payload)
+        ? 'تعذّر تنزيل الفيديو أو الصوت من واتساب بعد عدة محاولات. تأكد أن الرسالة ما زالت متاحة، ثم أعد إرسالها وردّ عليها #audio.'
+        : 'تعذّر تنزيل الوسائط من واتساب بعد عدة محاولات. أعد إرسال الملف ثم جرّب #sticker.',
+    });
+  }
+
   async function downloadSource(job, payload) {
     const client = service.getClient();
     let message;
     try {
       message = await client.getMessageById(payload.sourceMessageId);
     } catch (error) {
-      throw new TransientError(`Unable to load source message: ${error.message}`);
+      throw transientSourceError(payload, `Unable to load source message: ${error.message}`);
     }
     if (!message) {
       throw missingSourceError(payload, 'Source message is no longer available');
@@ -94,7 +122,7 @@ export function createJobWorker({
     try {
       media = await message.downloadMedia();
     } catch (error) {
-      throw new TransientError(`Media download failed: ${error.message}`);
+      throw transientSourceError(payload, `Media download failed: ${error.message}`);
     }
     if (!media?.data) {
       throw missingSourceError(payload, 'WhatsApp did not return any media for this message');
@@ -227,7 +255,7 @@ export function createJobWorker({
       stat = await statSafe(sourcePath);
     }
     if (!stat?.isFile()) {
-      throw new TransientError('Cached source media is missing');
+      throw transientSourceError(payload, 'Cached source media is missing');
     }
     if (!cached || cached.path !== sourcePath) {
       repos.mediaCache.put({
@@ -241,10 +269,13 @@ export function createJobWorker({
     return { sourcePath, bytes: stat.size, mime: payload.sourceMime };
   }
 
-  async function buildStickerOutput(job, payload, ctx, source) {
+  async function buildStickerOutput(job, payload, ctx, source, { static: staticOutput = false } = {}) {
     const cacheKey = stickerCacheKey(payload.sourceSha256, {
       dimension: config.sticker.dimension,
       quality: config.sticker.quality,
+      // Sound stickers use a static cover so they do not compete with the
+      // animated automatic sticker and never hit the animated size limit.
+      version: staticOutput ? 2 : 1,
     });
     const cachedOutput = repos.mediaCache.get(cacheKey);
     let outputPath = cachedOutput?.path ?? safeJoin(config.paths.mediaDir, 'stickers', `${cacheKey}.webp`);
@@ -260,6 +291,7 @@ export function createJobWorker({
           signal: ctx.signal,
           logger,
           declaredMime: payload.sourceMime,
+          static: staticOutput,
         });
         outputPath = safeJoin(config.paths.mediaDir, 'stickers', `${cacheKey}.webp`);
         await fs.mkdir(path.dirname(outputPath), { recursive: true });
@@ -277,13 +309,35 @@ export function createJobWorker({
     }
 
     if (!outputStat?.isFile()) {
-      throw new TransientError('Sticker output file is missing after conversion');
+      throw new TransientError('Sticker output file is missing after conversion', {
+        expose: true,
+        userMessage: 'تعذّر إنشاء الملصق بعد المعالجة. أعد إرسال الملف ثم جرّب مرة أخرى.',
+      });
     }
 
     return { cacheKey, outputPath, outputStat, cachedOutput };
   }
 
   async function handleSticker(job, payload, ctx) {
+    const automaticVideo =
+      Boolean(payload.automatic) &&
+      config.features.audioExperimental &&
+      String(payload.sourceMime ?? '').startsWith('video/');
+
+    // Give a following "#audio" reply a moment to arrive. Without this, the
+    // automatic sticker can be sent first and the user receives two stickers
+    // for one video (a normal one and a sound one).
+    if (automaticVideo) {
+      await sleep(AUTO_VIDEO_AUDIO_GRACE_MS);
+      if (isAudioRequested(payload.chatWaId, payload.requestMessageId)) {
+        logger.info(
+          { job_id: job.id, source: payload.requestMessageId },
+          'automatic sticker skipped because an explicit audio sticker was requested',
+        );
+        return { skipped: 'explicit-audio' };
+      }
+    }
+
     const reservation = reserveQuota({
       repos,
       config,
@@ -304,6 +358,15 @@ export function createJobWorker({
       sourceAcquired = true;
       const rights = await resolveJobRights(job);
       const output = await buildStickerOutput(job, payload, ctx, source);
+
+      if (automaticVideo && isAudioRequested(payload.chatWaId, payload.requestMessageId)) {
+        logger.info(
+          { job_id: job.id, source: payload.requestMessageId },
+          'automatic sticker send cancelled because an explicit audio sticker was requested',
+        );
+        return { skipped: 'explicit-audio' };
+      }
+
       cacheKey = output.cacheKey;
       repos.mediaCache.acquire(cacheKey);
       outputAcquired = true;
@@ -327,49 +390,90 @@ export function createJobWorker({
     }
   }
 
-  async function sendAudioStickerWithFallback(
+  async function embeddedStickerSupport() {
+    if (typeof sender.sendSoundSticker !== 'function') {
+      return { supported: false, reason: 'sender has no sound-sticker support' };
+    }
+    if (
+      typeof audioService.canAttemptEmbedded === 'function' &&
+      audioService.canAttemptEmbedded() === false
+    ) {
+      return { supported: false, reason: 'embedded sound stickers are disabled' };
+    }
+    if (typeof audioService.ensureBridge !== 'function') {
+      return { supported: false, reason: 'audio service has no bridge' };
+    }
+
+    let bridge;
+    try {
+      bridge = await audioService.ensureBridge();
+    } catch (error) {
+      // Probing can fail while WhatsApp Web is reloading. That is temporary,
+      // so let the queue retry instead of reporting a permanent failure.
+      throw new TransientError(`Sound-sticker bridge probe failed: ${error.message}`, {
+        expose: true,
+        userMessage:
+          'تعذّر تجهيز الملصق الصوتي الآن. تأكد أن البوت متصل بواتساب، ثم ردّ على الرسالة بالأمر #audio مرة أخرى.',
+      });
+    }
+
+    if (!bridge?.supported && bridge?.reason === 'puppeteer page is not available') {
+      throw new TransientError('WhatsApp page is not available for the sound-sticker bridge', {
+        expose: true,
+        userMessage:
+          'تعذّر الوصول إلى واتساب الآن لإرسال الملصق الصوتي. انتظر قليلًا حتى يعود الاتصال، ثم أعد المحاولة.',
+      });
+    }
+
+    return { supported: Boolean(bridge?.supported), reason: bridge?.reason ?? null };
+  }
+
+  function bridgeUnavailableError(reason) {
+    return new AudioStickerError(
+      `Embedded sound sticker is unavailable: ${reason ?? 'unknown reason'}`,
+      {
+        userMessage:
+          'الملصق الصوتي غير متاح حاليًا على هذا البوت، ولم أُرسل أي ملصق أو صوت بديل. ردّ على الرسالة بالأمر #sticker للحصول على ملصق عادي دون صوت.',
+      },
+    );
+  }
+
+  async function assertEmbeddedStickerAvailable() {
+    const support = await embeddedStickerSupport();
+    if (!support.supported) throw bridgeUnavailableError(support.reason);
+  }
+
+  async function sendEmbeddedSoundSticker(
     job,
     payload,
     { rights, stickerPath, audioPath, audioMime, audioDuration, audioBytes },
   ) {
     const quotedMessageId = payload.quotedMessageId ?? null;
-    let bridgeSupported = false;
-    if (typeof audioService.ensureBridge === 'function') {
-      const bridge = await audioService.ensureBridge();
-      bridgeSupported = Boolean(bridge?.supported);
-    } else if (typeof audioService.canAttemptEmbedded === 'function') {
-      bridgeSupported = Boolean(audioService.canAttemptEmbedded());
+    try {
+      await sender.sendSoundSticker(payload.chatWaId, stickerPath, audioPath, {
+        rights,
+        quotedMessageId,
+        audioMime: audioMime ?? SOUND_STICKER_AUDIO_MIME,
+        audioDuration,
+      });
+    } catch (error) {
+      audioService.markEmbeddedFailure?.(error.message);
+      logger.warn(
+        { job_id: job.id, err: error.message },
+        'embedded sound sticker send failed; no fallback will be sent',
+      );
+      // The send may have reached WhatsApp before it failed. Never retry or
+      // send a partial sticker/voice note, otherwise the user could receive a
+      // duplicate or a mismatched pair.
+      if (error instanceof AudioStickerError) throw error;
+      throw new AudioStickerError(`Sound-sticker send failed: ${error.message}`, {
+        cause: error,
+        userMessage:
+          'تعذّر تأكيد إرسال الملصق الصوتي، ولم أُرسل ملصقًا أو مقطع صوت بديل. لم أُعد المحاولة تلقائيًا لتجنّب إرسال نسخة مكررة. إذا لم يصلك الملصق، انتظر قليلًا ثم ردّ على الرسالة بالأمر #audio.',
+      });
     }
-
-    if (
-      bridgeSupported &&
-      typeof sender.sendSoundSticker === 'function' &&
-      audioService.canAttemptEmbedded?.() !== false
-    ) {
-      try {
-        await sender.sendSoundSticker(payload.chatWaId, stickerPath, audioPath, {
-          rights,
-          quotedMessageId,
-          audioMime: audioMime ?? SOUND_STICKER_AUDIO_MIME,
-          audioDuration,
-        });
-        audioService.markEmbeddedSuccess?.();
-        return { mode: 'embedded', audioBytes };
-      } catch (error) {
-        audioService.markEmbeddedFailure?.(error.message);
-        logger.warn(
-          { job_id: job.id, err: error.message },
-          'embedded sound sticker send failed; using sticker plus voice-note fallback',
-        );
-      }
-    }
-
-    await sender.sendSticker(payload.chatWaId, stickerPath, {
-      rights,
-      quotedMessageId,
-    });
-    await sender.sendAudio(payload.chatWaId, audioPath, { quotedMessageId });
-    return { mode: 'fallback', audioBytes };
+    audioService.markEmbeddedSuccess?.();
+    return { mode: 'embedded', audioBytes };
   }
 
   async function handleAudioSticker(job, payload, ctx) {
@@ -383,6 +487,10 @@ export function createJobWorker({
       );
       return { disabled: true };
     }
+
+    // Fail before spending CPU on conversion when the bot cannot send a sound
+    // sticker at all. This keeps the promise: no partial sticker, no audio.
+    await assertEmbeddedStickerAvailable();
 
     const reservation = reserveQuota({
       repos,
@@ -404,9 +512,23 @@ export function createJobWorker({
       sourceAcquired = true;
       const rights = await resolveJobRights(job);
 
+      // Protect against a repeated request for the same media (for example a
+      // WhatsApp message redelivery or the user sending the same video twice).
+      const sentKey = `audio-sent:${job.user_id}:${job.chat_id}:${source.sha256}`;
+      if (explicit && cooldown?.has?.(sentKey)) {
+        logger.info(
+          { job_id: job.id, sha: source.sha256.slice(0, 12) },
+          'duplicate explicit audio request skipped',
+        );
+        return { deduplicated: true, reason: 'recent identical audio sticker' };
+      }
+
       let result;
       if (payload.sourceKind === 'video_audio') {
-        const output = await buildStickerOutput(job, payload, ctx, source);
+        // Use a static cover for sound stickers. It avoids the animated size
+        // limit, is faster, and cannot collide with the automatic animated
+        // sticker that may have just been sent for the same video.
+        const output = await buildStickerOutput(job, payload, ctx, source, { static: true });
         cacheKey = output.cacheKey;
         repos.mediaCache.acquire(cacheKey);
         outputAcquired = true;
@@ -419,7 +541,7 @@ export function createJobWorker({
           userMessage:
             'تعذّر استخراج الصوت من الفيديو. تأكد من أن الفيديو يحتوي على مسار صوتي.',
         });
-        result = await sendAudioStickerWithFallback(job, payload, {
+        result = await sendEmbeddedSoundSticker(job, payload, {
           rights,
           stickerPath: output.outputPath,
           audioPath: audio.outputPath,
@@ -445,7 +567,7 @@ export function createJobWorker({
           return { disabled: true };
         }
 
-        result = await sendAudioStickerWithFallback(job, payload, {
+        result = await sendEmbeddedSoundSticker(job, payload, {
           rights,
           stickerPath: audioResult.stickerPath,
           audioPath: audioResult.audioPath,
@@ -457,6 +579,7 @@ export function createJobWorker({
 
       consumeQuota({ repos, jobId: job.id });
       quotaConsumed = true;
+      if (explicit) cooldown?.mark?.(sentKey, EXPLICIT_AUDIO_DEDUPE_MS);
       return { mode: result.mode, audioBytes: result.audioBytes };
     } finally {
       if (outputAcquired && cacheKey) repos.mediaCache.release(cacheKey);
@@ -497,6 +620,17 @@ export function createJobWorker({
   };
 }
 
+function deadUserMessage(job, error, payload) {
+  if (isAppError(error) && error.expose && error.userMessage) return error.userMessage;
+  if (job.type === 'audio_sticker' || isAudioPayload(payload)) {
+    return 'تعذّر إكمال الملصق الصوتي بعد عدة محاولات. تأكد أن الفيديو يحتوي على صوت وأنه ما زال متاحًا، ثم أعد إرساله وردّ عليه #audio.';
+  }
+  if (job.type === 'sticker' || job.type === 'ingest') {
+    return 'تعذّرت معالجة الوسائط بعد عدة محاولات. أعد إرسال الملف ثم جرّب #sticker أو #audio.';
+  }
+  return null;
+}
+
 export function createDeadLetterHandler({ repos, config, logger, queue }) {
   return async function onDead(job, error) {
     logger.error(
@@ -510,8 +644,31 @@ export function createDeadLetterHandler({ repos, config, logger, queue }) {
         return {};
       }
     })();
-    // Admin alerts are text jobs too; never alert about an alert (no recursion).
-    if (payload.adminAlert || !config.adminNumbers.length) return;
+
+    // Never notify about an admin alert (that would create a notification loop).
+    if (payload.adminAlert) return;
+
+    // A text job is already a reply. If it dies, queueing another text job would
+    // create a loop, so only media jobs get a user-facing failure notice.
+    const userMessage = deadUserMessage(job, error, payload);
+    if (userMessage) {
+      try {
+        queue.enqueueText({
+          chatWaId: payload.chatWaId,
+          userWaId: payload.userWaId,
+          text: userMessage,
+          // Same key as the worker's early notice. The durable queue dedupes
+          // this, so a user never receives the same error twice.
+          idempotencyKey: `job-notice:${job.id}:user-error`,
+          priority: 8,
+          quotedMessageId: payload.quotedMessageId ?? null,
+        });
+      } catch (enqueueError) {
+        logger.warn({ err: enqueueError.message }, 'failed to queue a user dead-letter notice');
+      }
+    }
+
+    if (!config.adminNumbers.length) return;
     const text = [
       '⚠️ مهمة ميتة في بوت الملصقات',
       `النوع: ${job.type}`,

@@ -31,6 +31,15 @@ export class Cooldown {
     return false;
   }
 
+  has(key, now = Date.now()) {
+    return this.cache.get(key, now) !== undefined;
+  }
+
+  mark(key, ttlMs, now = Date.now()) {
+    if (ttlMs <= 0) return;
+    this.cache.set(key, now, ttlMs, now);
+  }
+
   clear() {
     this.cache.clear();
   }

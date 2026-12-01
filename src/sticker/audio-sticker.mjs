@@ -149,6 +149,15 @@ export async function extractAudio(inputPath, outputPath, { config, signal, logg
       lastError = error;
       await removeFile(outputPath);
       if (error.name === 'JobAbortedError') throw error;
+      // Retrying the same source at a lower bitrate cannot add a missing audio
+      // stream. Report the real reason instead of a generic conversion error.
+      if (/does not contain any stream|matches no streams|no audio stream/i.test(String(error.message))) {
+        throw new CorruptMediaError('The video has no audio track', {
+          cause: error,
+          userMessage:
+            'الفيديو لا يحتوي على مسار صوتي، لذلك لا يمكن تحويله إلى ملصق صوتي. أرسل فيديو بصوت أو رسالة صوتية.',
+        });
+      }
     }
   }
   throw new CorruptMediaError('Unable to extract a valid Opus/OGG audio track', {
@@ -199,16 +208,26 @@ export function createAudioStickerService({ config, logger, getClient }) {
   }
 
   function markEmbeddedFailure(reason) {
-    if (disabledReason) return;
-    disabledReason = reason || 'embedded sound-sticker send failed';
+    // A single failed send is usually transient (network hiccup, reconnect,
+    // WhatsApp Web reload). Never disable the bridge for the rest of the
+    // session; the next #audio attempt probes again and tries once more.
     logger.warn(
-      { reason: disabledReason },
-      'embedded sound sticker failed; falling back for this session',
+      { reason: reason || 'embedded sound-sticker send failed' },
+      'embedded sound sticker send failed; keeping the bridge enabled for the next attempt',
     );
   }
 
   function markEmbeddedSuccess() {
     logger.debug('embedded sound sticker sent successfully');
+  }
+
+  function resetBridge() {
+    const hadState = bridge !== null || disabledReason !== null;
+    bridge = null;
+    disabledReason = null;
+    if (hadState) {
+      logger.info('embedded sound-sticker bridge state reset after reconnect');
+    }
   }
 
   async function processAudioSticker({ sourcePath, jobDir, rights, explicit = false }) {
@@ -246,6 +265,7 @@ export function createAudioStickerService({ config, logger, getClient }) {
     canAttemptEmbedded,
     markEmbeddedFailure,
     markEmbeddedSuccess,
+    resetBridge,
     processAudioSticker,
     getCapability: () => capability,
     getDisabledReason: () => disabledReason,

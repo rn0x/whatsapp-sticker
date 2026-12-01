@@ -19,4 +19,4 @@
 - [ ] SQLite remains the source of truth; no required in-memory state.
 - [ ] Dependency versions were not changed without a deliberate upgrade.
 - [ ] Documentation was updated when behavior changed.
-- [ ] The change keeps a safe fallback for experimental audio stickers.
+- [ ] The change keeps experimental audio stickers error-only: no partial sticker or voice-note fallback.
