@@ -174,6 +174,11 @@ npm test
   `service.nsfwIndex`.
 - **A false positive** — lower `NSFW_THRESHOLD` or approve the review manually.
   Approval only bypasses that one source.
+- **`#nsfw` says "global admin only" even though the number is in
+  `ADMIN_NUMBERS`** — WhatsApp may use a LID (`...@lid`) for the sender. The bot
+  resolves the LID to the configured phone automatically; retry after a moment,
+  then check the logs. See `TROUBLESHOOTING.md` → *Global admin is not
+  recognised*.
 - **A review expired before you saw it** — increase `NSFW_REVIEW_TTL_HOURS`.
   Expired sources are released and cannot be approved later.
 - **`/readyz` 503 with `nsfw_model_ready: false`** — the worker crashed or is

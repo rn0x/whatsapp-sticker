@@ -37,7 +37,9 @@ recognised; other text is treated as ordinary chat.
 | `#nsfw` | ✅ DM only | ❌ | ❌ | ✅ |
 
 - **Global admins** are the phone numbers in `ADMIN_NUMBERS` (digits only,
-  country code included).
+  country code included). WhatsApp LID IDs (`...@lid`) are resolved to the
+  configured phone automatically, so the same number works even when WhatsApp
+  hides the phone behind a LID.
 - **Group admins** are resolved from WhatsApp group metadata
   (`isAdmin`/`isSuperAdmin`), with the group owner also treated as admin.
 - Permission failures produce an Arabic message and are logged. They are not

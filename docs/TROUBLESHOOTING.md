@@ -376,6 +376,20 @@ design; explicit `#sticker` is not affected.
 - Rate limiting can suppress a command and send a notice.
 - `#stats` works only in DM and only for `ADMIN_NUMBERS`.
 
+### Global admin is not recognised
+
+- `ADMIN_NUMBERS` must contain the phone number in international format with
+  digits only (for example `966553556010`, not `+966 55 355 6010`).
+- WhatsApp may send direct messages with a LID (`...@lid`) instead of the phone
+  number. The bot resolves the LID to the configured phone automatically through
+  `getContactLidAndPhone`, using the message's `senderPn` when available, and
+  caches the result.
+- The first command after startup may take a moment while that lookup runs. If
+  the lookup fails, the check fails closed; retry once, then restart the bot.
+- Confirm the resolved command was accepted in the logs: an admin command is
+  logged as `command processed`; a rejected one logs
+  `Global admin rights required`.
+
 ### Group admin is not recognised
 
 - WhatsApp group metadata must still list the sender as admin.

@@ -11,35 +11,35 @@ import {
   parseCommand,
 } from './triggers.mjs';
 import { clientBotName, messageSenderName } from './identity.mjs';
-
-function normalizeNumber(value) {
-  return String(value ?? '')
-    .split('@')[0]
-    .split(':')[0]
-    .replace(/\D/g, '');
-}
+import { createAdminResolver, normalizeNumber } from './admin.mjs';
 
 function messageKey(message) {
   return message?.id?._serialized ?? `${message?.timestamp ?? Date.now()}`;
 }
 
 export function createRouter({ service, repos, queue, sender, config, logger }) {
-  const adminNumbers = new Set(config.adminNumbers);
+  const adminResolver = createAdminResolver({ service, config, logger });
 
-  async function resolveGroupAdmin(chatWaId, userWaId) {
+  async function resolveGroupAdmin(chatWaId, userWaId, resolvedNumber) {
     try {
       const client = service.getClient();
       const chat = await client.getChatById(chatWaId);
       if (!chat?.isGroup) return false;
       const participants = chat.participants ?? [];
-      const targetNumber = normalizeNumber(userWaId);
+      const targetIds = new Set([userWaId]);
+      const targetNumbers = new Set([normalizeNumber(userWaId)]);
+      if (resolvedNumber) {
+        targetNumbers.add(resolvedNumber);
+        targetIds.add(`${resolvedNumber}@c.us`);
+        targetIds.add(`${resolvedNumber}@s.whatsapp.net`);
+      }
       const participant = participants.find((item) => {
         const serialized = item.id?._serialized ?? item.id;
-        return serialized === userWaId || normalizeNumber(serialized) === targetNumber;
+        return targetIds.has(serialized) || targetNumbers.has(normalizeNumber(serialized));
       });
       if (participant?.isAdmin || participant?.isSuperAdmin) return true;
       const owner = chat.owner?._serialized ?? chat.groupMetadata?.owner?._serialized ?? chat.owner;
-      return owner ? normalizeNumber(owner) === targetNumber : false;
+      return owner ? targetNumbers.has(normalizeNumber(owner)) : false;
     } catch (error) {
       logger.debug({ err: error.message }, 'failed to resolve group admin status');
       return false;
@@ -259,9 +259,10 @@ export function createRouter({ service, repos, queue, sender, config, logger }) 
         throw error;
       }
 
-      const isGlobalAdmin = adminNumbers.has(normalizeNumber(userWaId));
+      const resolvedNumber = await adminResolver.resolvePhone(userWaId, message);
+      const isGlobalAdmin = adminResolver.isAdminNumber(resolvedNumber);
       const isGroupAdmin = isGroup
-        ? isGlobalAdmin || (await resolveGroupAdmin(chatWaId, userWaId))
+        ? isGlobalAdmin || (await resolveGroupAdmin(chatWaId, userWaId, resolvedNumber))
         : false;
       const ctx = {
         message,
@@ -331,5 +332,9 @@ export function createRouter({ service, repos, queue, sender, config, logger }) 
     }
   }
 
-  return { handleMessage, handleGroupJoin };
+  return {
+    handleMessage,
+    handleGroupJoin,
+    warmAdminDirectory: () => adminResolver.warm(),
+  };
 }

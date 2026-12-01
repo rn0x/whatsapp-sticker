@@ -161,6 +161,14 @@ async function main() {
     // A reconnect can change which internal WhatsApp modules are exposed.
     // Re-probe the experimental bridge instead of keeping stale state.
     audioService.resetBridge?.();
+    router
+      .warmAdminDirectory?.()
+      .then((count) => {
+        if (count > 0) logger.info({ admins: count }, 'admin identity directory warmed');
+      })
+      .catch((error) => {
+        logger.debug({ err: error.message }, 'failed to warm admin identity directory');
+      });
     if (schedulerStarted) scheduler.resume();
     else {
       schedulerStarted = true;
