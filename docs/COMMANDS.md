@@ -1,0 +1,220 @@
+# Commands
+
+Commands are **English-only**. The bot's replies, welcome text and errors are
+**Arabic**. Command names are case-insensitive, accept an optional leading `#`,
+and surrounding whitespace is ignored. Only the aliases listed here are
+recognised; other text is treated as ordinary chat.
+
+```
+#sticker
+#audio
+#name <text>
+#author <text>
+#rights
+#rights default
+#group name <text>
+#group author <text>
+#mode off | auto | mention | command
+#status
+#help
+#stats
+```
+
+## Permissions at a glance
+
+| Command | Private chat | Group member | Group admin | Global admin |
+|---|---|---|---|---|
+| `#sticker` / `s` / `sticker` | ✅ | ✅ | ✅ | ✅ |
+| `#audio` / `sound` | ✅ | ✅ | ✅ | ✅ |
+| `#name`, `#author` | ✅ | ✅ (own rights) | ✅ (own rights) | ✅ |
+| `#rights`, `#rights default` | ✅ | ✅ | ✅ | ✅ |
+| `#group name`, `#group author` | ❌ | ❌ | ✅ | ✅ |
+| `#mode` | ❌ | ❌ | ✅ | ✅ |
+| `#status` | ✅ | ✅ | ✅ | ✅ |
+| `#help` | ✅ | ✅ | ✅ | ✅ |
+| `#stats` | ✅ DM only | ❌ | ❌ | ✅ |
+
+- **Global admins** are the phone numbers in `ADMIN_NUMBERS` (digits only,
+  country code included).
+- **Group admins** are resolved from WhatsApp group metadata
+  (`isAdmin`/`isSuperAdmin`), with the group owner also treated as admin.
+- Permission failures produce an Arabic message and are logged. They are not
+  retried.
+
+## Command details
+
+### `#sticker` (aliases: `sticker`, `s`)
+
+Converts the attached media in the current message, or the message you replied
+to. An explicit command is the only way to convert in `COMMAND_ONLY` groups.
+
+Accepted inputs: image (JPEG/PNG/WebP/AVIF/BMP/TIFF), GIF, video, or an audio
+message (routed to the automatic audio-sticker path; use `#audio` to request it
+explicitly even when automatic processing is disabled).
+
+Examples:
+
+```
+(reply to a photo) #sticker
+(attach a GIF with caption) s
+#sticker
+```
+
+With no usable media it replies with usage instructions and does not enqueue
+anything. When media is found, an `ingest` job is queued. The explicit command
+passes the router rate limiter once and bypasses the automatic-media cooldown.
+
+A normal video or `#sticker` on a video produces an animated WebP sticker
+**without audio**. Use `#audio` when the sound should be preserved.
+
+### `#audio` (alias: `sound`)
+
+Requests an audio sticker on demand. It accepts a video or a voice/audio
+message, either attached to the command message or quoted in a reply.
+
+```
+(reply to a video with sound) #audio
+(attach a voice note with caption) audio
+(reply to a voice note) sound
+```
+
+`whatsapp-web.js@1.34.8` has no official `stickerAudio` option, so the bot uses
+an experimental internal WhatsApp Web bridge when available. `#audio` first
+tries to upload the extracted Opus/OGG audio and attach it to the sticker in a
+single message. If the bridge is unavailable or fails, it falls back safely:
+
+| Input | Preferred output | Fallback |
+|---|---|---|
+| video | animated sticker with embedded sound | animated sticker + separate voice note |
+| voice/audio message | generated cover sticker with embedded sound | cover sticker + separate voice note |
+| image, GIF, or existing sticker | Arabic explanation that it has no audio | same |
+
+The explicit command works even when `ENABLE_AUDIO_STICKERS=false`; that flag
+only controls automatic handling of incoming audio messages.
+`AUDIO_STICKER_EXPERIMENTAL=true` (default) enables the bridge attempt; set it
+to `false` to force the two-message fallback. The bridge is not an official API
+and may break after a WhatsApp Web update. The output is still subject to quota
+and the normal job pipeline.
+
+### `#name <text>`
+
+Sets **your personal** sticker pack name. The value is sanitised: control/bidi
+characters and line breaks are removed, whitespace is collapsed, and the result
+is capped at `MAX_RIGHTS_LENGTH` (64 by default). Empty/invalid input is
+rejected.
+
+```
+#name My Meme Pack
+```
+
+### `#author <text>`
+
+Sets **your personal** author metadata. Same validation rules as `#name`.
+
+```
+#author Ahmed
+```
+
+### `#rights`
+
+Shows the effective name and author, their source (`personal` / `group` /
+`global`), the categories, and the current global defaults.
+
+### `#rights default`
+
+Clears your personal name and author. The next sticker falls back to group
+rights (in a group) or global defaults. It does **not** clear group rights; use
+`#group` for that.
+
+### `#group name <text>` / `#group author <text>`
+
+Group-admin only. Sets the group-level fallback used by members who have not set
+personal rights. Both changes are written to `audit_log`.
+
+```
+#group name Team Stickers
+#group author Team Admins
+```
+
+### `#mode <value>`
+
+Group-admin only. Changes the group mode immediately in `chats.mode` and writes
+an audit entry. No restart is needed.
+
+| Input | Stored mode | Behaviour |
+|---|---|---|
+| `off` | `OFF` | No automatic media conversion. Commands still work so an admin can recover the group. |
+| `auto` | `AUTO` | Every image/video/GIF/audio message is processed, subject to rate limits and cooldown. |
+| `mention` | `MENTION_ONLY` | Media is processed only when the bot is mentioned or you reply to a bot message. |
+| `command` | `COMMAND_ONLY` | Media is only converted with `#sticker`. |
+
+Unknown values return usage help. Aliases `mention_only` and `command_only` are
+accepted internally but the documented forms are the four above.
+
+### `#status`
+
+Shows:
+
+- your rolling 24-hour quota (`used / limit`, remaining),
+- the number of your jobs currently running,
+- queued/running/retrying/succeeded/dead counts,
+- the group mode in group chats.
+
+### `#help`
+
+Re-sends the Arabic welcome/help text. If it is the first private interaction,
+the separate welcome job is suppressed so exactly one message is sent. A
+per-user in-memory cooldown of 60 seconds prevents spam on later calls; a
+just-queued welcome also starts this cooldown so an immediate `#help` cannot
+duplicate it.
+
+### `#stats`
+
+Global-admin only and **direct messages only**. Returns user/chat counts, queue
+states, success/dead totals, quota ledger totals, media-cache size, uptime,
+version and the five most recent dead jobs. In a group it replies that the
+command must be used in DM.
+
+## Modes and implicit behaviour
+
+Default modes:
+
+- Private chats: `AUTO` (`DEFAULT_PRIVATE_MODE`)
+- Groups: `COMMAND_ONLY` (`DEFAULT_GROUP_MODE`)
+
+Mode policy for **media**:
+
+| Mode | Private | Group |
+|---|---|---|
+| `AUTO` | process automatically | process automatically |
+| `COMMAND_ONLY` | only `#sticker` / `#audio` | only `#sticker` / `#audio` |
+| `MENTION_ONLY` | only `#sticker` / `#audio` | process when mentioned or replying to the bot |
+| `OFF` | only `#sticker` / `#audio` | only `#sticker` / `#audio` |
+
+Explicit commands are processed in **every** mode, including `OFF`. This is a
+deliberate recovery path: a group that was switched off can always be restored
+with `#mode auto`.
+
+Automatic processing is also subject to the rolling quota, the three token
+buckets and the short duplicate-media cooldown. When a limit rejects automatic
+media, the job is deferred rather than dropped; the user is not spammed.
+
+## Onboarding
+
+The first **private** message from a new user triggers a one-time welcome,
+including plain text that the mode policy would otherwise ignore. If that first
+message is `#help`, only the help reply is sent: the user is marked as onboarded
+but the separate welcome job is suppressed, because both texts are identical.
+`#help` remains available on demand with a 60-second per-user cooldown.
+
+In groups, one welcome is sent per group per `WELCOME_COOLDOWN_HOURS` (24h
+default) when `WELCOME_IN_GROUPS=true`. The welcome is a low-priority durable
+job, so it never blocks the first command.
+
+## Arabic reply examples
+
+- Quota: «وصلت إلى حصة الملصقات المسموحة خلال آخر 24 ساعة...»
+- Rate limit: «الطلبات سريعة جدًا. سأعالج طلبك بعد قليل.»
+- Corrupt media: «تعذّر قراءة الوسائط. قد يكون الملف تالفًا أو غير مكتمل.»
+- Permission: «هذا الأمر متاح للمشرفين فقط.»
+- Audio disabled: «ملصقات الصوت غير مفعّلة حاليًا...»

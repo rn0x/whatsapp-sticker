@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; width: 1600px; height: 600px; overflow: hidden; }
+  body {
+    font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+    background: #07111f;
+    color: #f8fafc;
+  }
+  .banner {
+    position: relative;
+    width: 1600px;
+    height: 600px;
+    overflow: hidden;
+    background:
+      radial-gradient(circle at 12% 20%, rgba(37, 211, 102, 0.24), transparent 30%),
+      radial-gradient(circle at 82% 12%, rgba(20, 184, 166, 0.20), transparent 32%),
+      radial-gradient(circle at 70% 92%, rgba(245, 158, 11, 0.14), transparent 35%),
+      linear-gradient(135deg, #07111f 0%, #0b1729 52%, #071c1a 100%);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 56px 72px 56px 60px;
+  }
+  .grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(148, 163, 184, 0.075) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(148, 163, 184, 0.075) 1px, transparent 1px);
+    background-size: 54px 54px;
+    mask-image: linear-gradient(to bottom, rgba(0,0,0,0.8), transparent 92%);
+  }
+  .orb { position: absolute; border-radius: 50%; filter: blur(2px); opacity: 0.7; }
+  .orb.one { width: 320px; height: 320px; left: -120px; top: -110px; background: radial-gradient(circle, rgba(37,211,102,0.32), transparent 68%); }
+  .orb.two { width: 420px; height: 420px; right: -150px; bottom: -190px; background: radial-gradient(circle, rgba(20,184,166,0.24), transparent 68%); }
+  .content { position: relative; z-index: 2; width: 760px; }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 9px 16px; border: 1px solid rgba(148, 163, 184, 0.28);
+    background: rgba(15, 23, 42, 0.62); border-radius: 999px;
+    color: #cbd5e1; font-size: 17px; font-weight: 600; letter-spacing: 0.2px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.18);
+  }
+  .pulse { width: 10px; height: 10px; border-radius: 50%; background: #25d366; box-shadow: 0 0 0 6px rgba(37,211,102,0.16); }
+  h1 {
+    margin: 24px 0 16px; font-size: 82px; line-height: 0.98; letter-spacing: -2.5px;
+    font-weight: 800; color: #ffffff;
+  }
+  h1 .accent {
+    background: linear-gradient(90deg, #25d366 0%, #5eead4 55%, #fbbf24 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .lead {
+    margin: 0; max-width: 720px; color: #b6c4d6; font-size: 24px; line-height: 1.65; font-weight: 400;
+  }
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
+  .chip {
+    padding: 9px 15px; border-radius: 10px; font-size: 17px; font-weight: 700;
+    color: #d1fae5; background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(52, 211, 153, 0.28); direction: ltr;
+  }
+  .chip.gold { color: #fde68a; background: rgba(245, 158, 11, 0.12); border-color: rgba(251, 191, 36, 0.28); }
+  .chip.blue { color: #bfdbfe; background: rgba(59, 130, 246, 0.12); border-color: rgba(96, 165, 250, 0.28); }
+  .stack {
+    margin-top: 30px; color: #7f91a8; font-size: 16px; font-weight: 600; letter-spacing: 0.5px;
+  }
+  .visual { position: relative; z-index: 2; width: 620px; height: 500px; }
+  .glow {
+    position: absolute; inset: 40px 30px 30px 20px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(37,211,102,0.22), transparent 66%);
+    filter: blur(18px);
+  }
+  .phone {
+    position: absolute; left: 0; top: 4px; width: 370px; height: 492px;
+    border-radius: 42px; padding: 13px;
+    background: linear-gradient(160deg, #1e293b, #0f172a 55%, #020617);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    box-shadow: 0 40px 90px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.08);
+    transform: rotate(2.2deg);
+  }
+  .screen {
+    width: 100%; height: 100%; border-radius: 31px; overflow: hidden;
+    background: #0b141a; display: flex; flex-direction: column;
+  }
+  .wa-header {
+    height: 66px; display: flex; align-items: center; gap: 12px; padding: 0 16px;
+    background: #202c33; color: #e9edef; border-bottom: 1px solid rgba(255,255,255,0.04);
+  }
+  .avatar {
+    width: 38px; height: 38px; border-radius: 50%;
+    background: linear-gradient(135deg, #25d366, #0ea5e9);
+    display: grid; place-items: center; color: #062e1b; font-weight: 900; font-size: 18px;
+  }
+  .wa-name { font-size: 15px; font-weight: 700; line-height: 1.2; }
+  .wa-status { color: #8696a0; font-size: 11px; margin-top: 2px; }
+  .chat {
+    flex: 1; padding: 16px 12px 14px; display: flex; flex-direction: column; gap: 12px;
+    background-image: radial-gradient(rgba(255,255,255,0.045) 1px, transparent 1px);
+    background-size: 18px 18px;
+  }
+  .bubble {
+    max-width: 88%; border-radius: 13px; padding: 6px 7px 5px; position: relative;
+    box-shadow: 0 2px 2px rgba(0,0,0,0.18); font-size: 12px; line-height: 1.35;
+  }
+  .out { align-self: flex-end; background: #005c4b; color: #e9edef; border-top-left-radius: 4px; }
+  .in { align-self: flex-start; background: #202c33; color: #e9edef; border-top-right-radius: 4px; }
+  .video {
+    width: 265px; height: 150px; border-radius: 9px; position: relative; overflow: hidden;
+    background:
+      radial-gradient(circle at 50% 42%, rgba(255,255,255,0.28) 0 6%, transparent 7%),
+      linear-gradient(140deg, #164e63 0%, #0e7490 38%, #334155 100%);
+  }
+  .video::before {
+    content: ""; position: absolute; inset: 0;
+    background:
+      radial-gradient(circle at 22% 30%, rgba(255,255,255,0.16), transparent 24%),
+      radial-gradient(circle at 74% 68%, rgba(250,204,21,0.18), transparent 28%);
+  }
+  .play {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: 46px; height: 46px; border-radius: 50%; background: rgba(0,0,0,0.48);
+    border: 1px solid rgba(255,255,255,0.42); display: grid; place-items: center;
+  }
+  .play::after {
+    content: ""; margin-left: 4px; border-left: 13px solid #fff;
+    border-top: 8px solid transparent; border-bottom: 8px solid transparent;
+  }
+  .duration {
+    position: absolute; left: 8px; bottom: 8px; padding: 2px 6px; border-radius: 5px;
+    background: rgba(0,0,0,0.55); font-size: 10px; color: #fff;
+  }
+  .caption { margin: 7px 4px 1px; text-align: right; font-size: 15px; font-weight: 700; color: #d9fdd3; direction: ltr; }
+  .meta { display: flex; justify-content: flex-end; align-items: center; gap: 5px; color: #9fb3bd; font-size: 9px; margin-top: 2px; }
+  .ticks { color: #53bdeb; letter-spacing: -2px; font-size: 12px; }
+  .sticker-bubble { width: 195px; padding: 5px; background: #202c33; }
+  .sticker-art {
+    width: 100%; height: 168px; border-radius: 10px; position: relative; overflow: hidden;
+    background:
+      radial-gradient(circle at 50% 40%, rgba(94,234,212,0.34), transparent 35%),
+      linear-gradient(145deg, #134e4a, #0f766e 48%, #1e293b);
+    display: grid; place-items: center; font-size: 76px;
+  }
+  .sticker-art::after {
+    content: ""; position: absolute; inset: 0;
+    background-image: radial-gradient(rgba(255,255,255,0.10) 1px, transparent 1px);
+    background-size: 14px 14px; opacity: 0.55;
+  }
+  .wave {
+    position: absolute; left: 12px; right: 12px; bottom: 12px; height: 34px;
+    display: flex; align-items: center; justify-content: center; gap: 3px;
+    padding: 0 10px; border-radius: 9px; background: rgba(2, 6, 23, 0.58);
+    backdrop-filter: blur(4px);
+  }
+  .wave span { width: 4px; border-radius: 99px; background: #5eead4; opacity: 0.95; }
+  .sound-tag {
+    position: absolute; top: 8px; left: 8px; padding: 4px 8px; border-radius: 999px;
+    background: rgba(37,211,102,0.92); color: #052e16; font-size: 10px; font-weight: 900;
+  }
+  .float {
+    position: absolute; right: 0; top: 78px; width: 215px; padding: 17px 17px 15px;
+    border-radius: 18px; background: rgba(15, 23, 42, 0.84);
+    border: 1px solid rgba(94, 234, 212, 0.28); box-shadow: 0 22px 60px rgba(0,0,0,0.38);
+    backdrop-filter: blur(12px); transform: rotate(-2deg);
+  }
+  .float .icon { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: rgba(37,211,102,0.16); font-size: 19px; }
+  .float .title { margin-top: 11px; color: #f8fafc; font-size: 16px; font-weight: 800; }
+  .float .sub { margin-top: 5px; color: #93a4b8; font-size: 12px; line-height: 1.55; }
+  .float.two { right: 26px; top: 310px; width: 228px; transform: rotate(1.5deg); border-color: rgba(251,191,36,0.24); }
+  .float.two .icon { background: rgba(251,191,36,0.14); }
+  .badge {
+    position: absolute; right: 16px; bottom: 20px; display: flex; align-items: center; gap: 9px;
+    padding: 10px 14px; border-radius: 12px; background: rgba(2, 6, 23, 0.62);
+    border: 1px solid rgba(148, 163, 184, 0.2); color: #cbd5e1; font-size: 13px; font-weight: 700;
+    backdrop-filter: blur(8px);
+  }
+  .badge .dot { width: 8px; height: 8px; border-radius: 50%; background: #25d366; box-shadow: 0 0 0 5px rgba(37,211,102,0.13); }
+</style>
+</head>
+<body>
+  <div class="banner">
+    <div class="grid"></div>
+    <div class="orb one"></div>
+    <div class="orb two"></div>
+
+    <div class="content">
+      <div class="eyebrow"><span class="pulse"></span> WhatsApp Sticker Bot · v1.0.0</div>
+      <h1>بوت واتساب<br><span class="accent">للملصقات</span></h1>
+      <p class="lead">حوّل الصور والفيديو والرسائل الصوتية إلى ملصقات واتساب — بطابور SQLite متين، حصص ذرّية، وجدولة عادلة لا تُفقد المهام.</p>
+      <div class="chips">
+        <span class="chip">#sticker</span>
+        <span class="chip gold">#audio</span>
+        <span class="chip blue">AUTO / COMMAND_ONLY</span>
+        <span class="chip">Docker</span>
+      </div>
+      <div class="stack">Node.js 24 · whatsapp-web.js · SQLite · sharp · ffmpeg · pino</div>
+    </div>
+
+    <div class="visual">
+      <div class="glow"></div>
+      <div class="phone">
+        <div class="screen">
+          <div class="wa-header">
+            <div class="avatar">S</div>
+            <div>
+              <div class="wa-name">Sticker Bot</div>
+              <div class="wa-status">متصل الآن</div>
+            </div>
+          </div>
+          <div class="chat">
+            <div class="bubble out">
+              <div class="video">
+                <div class="play"></div>
+                <div class="duration">0:19</div>
+              </div>
+              <div class="caption">#audio</div>
+              <div class="meta"><span>4:02 ص</span><span class="ticks">✓✓</span></div>
+            </div>
+            <div class="bubble in sticker-bubble">
+              <div class="sticker-art">
+                🎬
+                <div class="sound-tag">🔊 صوت</div>
+                <div class="wave">
+                  <span style="height:8px"></span><span style="height:18px"></span><span style="height:28px"></span>
+                  <span style="height:14px"></span><span style="height:24px"></span><span style="height:32px"></span>
+                  <span style="height:20px"></span><span style="height:10px"></span><span style="height:22px"></span>
+                  <span style="height:30px"></span><span style="height:16px"></span><span style="height:8px"></span>
+                </div>
+              </div>
+              <div class="meta"><span>4:03 ص</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="float">
+        <div class="icon">🗃️</div>
+        <div class="title">طابور متين</div>
+        <div class="sub">كل مهمة محفوظة في SQLite قبل التنفيذ، مع استعادة تلقائية بعد الانهيار.</div>
+      </div>
+      <div class="float two">
+        <div class="icon">⚡</div>
+        <div class="title">ملصق واحد</div>
+        <div class="sub">صوت مدمج عند الإمكان، وبديل آمن تلقائي عند فشل الجسر التجريبي.</div>
+      </div>
+      <div class="badge"><span class="dot"></span> Crash-safe by design</div>
+    </div>
+  </div>
+</body>
+</html>

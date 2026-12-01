@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; width: 1200px; height: 900px; overflow: hidden; }
+  body { font-family: "Segoe UI", Tahoma, Arial, sans-serif; background: #07111f; color: #e5edf7; }
+  .page {
+    position: relative; width: 1200px; height: 900px; padding: 44px 52px;
+    background:
+      radial-gradient(circle at 12% 10%, rgba(37,211,102,0.16), transparent 28%),
+      radial-gradient(circle at 88% 90%, rgba(20,184,166,0.14), transparent 30%),
+      linear-gradient(140deg, #07111f, #0a1728 58%, #061b1a);
+    overflow: hidden;
+  }
+  .grid { position: absolute; inset: 0; background-image: linear-gradient(rgba(148,163,184,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,0.06) 1px, transparent 1px); background-size: 44px 44px; mask-image: linear-gradient(to bottom, rgba(0,0,0,0.9), transparent 96%); }
+  .top { position: relative; z-index: 2; display: flex; align-items: flex-end; justify-content: space-between; }
+  .kicker { color: #5eead4; font-size: 13px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; }
+  h1 { margin: 8px 0 0; font-size: 38px; line-height: 1.15; letter-spacing: -0.8px; color: #fff; }
+  h1 span { color: #93a4b8; font-weight: 500; }
+  .pill { padding: 8px 13px; border-radius: 999px; background: rgba(37,211,102,0.12); border: 1px solid rgba(37,211,102,0.3); color: #bbf7d0; font-size: 12px; font-weight: 800; direction: ltr; }
+  .panel { position: relative; z-index: 2; width: 1040px; margin: 24px auto 0; padding: 16px; border-radius: 24px; background: #111b21; border: 1px solid rgba(148,163,184,0.16); box-shadow: 0 30px 80px rgba(0,0,0,0.45); }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 4px 14px; }
+  .panel-title { display: flex; align-items: center; gap: 12px; }
+  .panel-title .avatar { width: 44px; height: 44px; border-radius: 14px; background: linear-gradient(135deg, #25d366, #0ea5e9); display: grid; place-items: center; color: #052e16; font-size: 20px; font-weight: 900; }
+  .panel-title h2 { margin: 0; font-size: 20px; color: #e9edef; }
+  .panel-title p { margin: 4px 0 0; color: #8696a0; font-size: 12px; }
+  .create { display: flex; align-items: center; gap: 9px; padding: 10px 14px; border-radius: 12px; background: rgba(37,211,102,0.12); border: 1px solid rgba(37,211,102,0.26); color: #bbf7d0; font-size: 13px; font-weight: 800; }
+  .create b { width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; background: #25d366; color: #052e16; font-size: 16px; }
+  .stickers { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+  .tile { position: relative; aspect-ratio: 1 / 1; border-radius: 16px; overflow: hidden; display: grid; place-items: center; font-size: 74px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.12), 0 8px 20px rgba(0,0,0,0.18); }
+  .tile::after { content: ""; position: absolute; inset: 0; background-image: radial-gradient(rgba(255,255,255,0.13) 1px, transparent 1px); background-size: 15px 15px; opacity: 0.4; }
+  .t1 { background: linear-gradient(145deg, #1e3a8a, #0ea5e9); }
+  .t2 { background: linear-gradient(145deg, #7c2d12, #f59e0b); }
+  .t3 { background: linear-gradient(145deg, #14532d, #22c55e); }
+  .t4 { background: linear-gradient(145deg, #581c87, #a855f7); }
+  .t5 { background: linear-gradient(145deg, #164e63, #06b6d4); }
+  .t6 { background: linear-gradient(145deg, #7f1d1d, #ef4444); }
+  .t7 { background: linear-gradient(145deg, #3f3f46, #a1a1aa); }
+  .t8 { background: linear-gradient(145deg, #365314, #84cc16); }
+  .t9 { background: linear-gradient(145deg, #831843, #ec4899); }
+  .t10 { background: linear-gradient(145deg, #1e293b, #64748b); }
+  .t11 { background: linear-gradient(145deg, #134e4a, #14b8a6); }
+  .t12 { background: linear-gradient(145deg, #4c1d95, #8b5cf6); }
+  .t13 { background: linear-gradient(145deg, #78350f, #f97316); }
+  .t14 { background: linear-gradient(145deg, #0f172a, #334155); }
+  .t15 { background: linear-gradient(145deg, #064e3b, #10b981); }
+  .sound { position: absolute; top: 9px; left: 9px; z-index: 2; width: 29px; height: 29px; border-radius: 50%; display: grid; place-items: center; background: rgba(2,6,23,0.72); color: #5eead4; font-size: 13px; border: 1px solid rgba(94,234,212,0.35); }
+  .emoji { position: relative; z-index: 1; filter: drop-shadow(0 8px 12px rgba(0,0,0,0.28)); }
+  .bottom { display: flex; align-items: center; justify-content: space-between; margin-top: 18px; padding: 0 4px; }
+  .bottom .hint { color: #8696a0; font-size: 12px; }
+  .bottom .legend { display: flex; align-items: center; gap: 8px; color: #5eead4; font-size: 12px; font-weight: 700; }
+  .bottom .legend i { width: 9px; height: 9px; border-radius: 50%; background: #25d366; box-shadow: 0 0 0 4px rgba(37,211,102,0.12); }
+  .footer { position: absolute; left: 52px; right: 52px; bottom: 18px; z-index: 2; display: flex; justify-content: space-between; color: #53657b; font-size: 11px; letter-spacing: 0.4px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="grid"></div>
+  <div class="top">
+    <div>
+      <div class="kicker">Example 02 · Sticker pack</div>
+      <h1>حزمة ملصقات <span>جاهزة للمشاركة</span></h1>
+    </div>
+    <div class="pill">512×512 WebP · ≤ 1 MB</div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <div class="panel-title">
+        <div class="avatar">S</div>
+        <div><h2>ملصقاتي</h2><p>15 ملصقًا · بعضها بصوت</p></div>
+      </div>
+      <div class="create"><b>+</b> إنشاء ملصق</div>
+    </div>
+    <div class="stickers">
+      <div class="tile t1"><span class="sound">🔊</span><span class="emoji">😂</span></div>
+      <div class="tile t2"><span class="emoji">😭</span></div>
+      <div class="tile t3"><span class="sound">🔊</span><span class="emoji">👏</span></div>
+      <div class="tile t4"><span class="emoji">😎</span></div>
+      <div class="tile t5"><span class="sound">🔊</span><span class="emoji">🎬</span></div>
+      <div class="tile t6"><span class="emoji">😡</span></div>
+      <div class="tile t7"><span class="emoji">🤔</span></div>
+      <div class="tile t8"><span class="sound">🔊</span><span class="emoji">🐱</span></div>
+      <div class="tile t9"><span class="emoji">🥳</span></div>
+      <div class="tile t10"><span class="emoji">🙃</span></div>
+      <div class="tile t11"><span class="sound">🔊</span><span class="emoji">🎵</span></div>
+      <div class="tile t12"><span class="emoji">🤯</span></div>
+      <div class="tile t13"><span class="emoji">😴</span></div>
+      <div class="tile t14"><span class="sound">🔊</span><span class="emoji">💬</span></div>
+      <div class="tile t15"><span class="emoji">🫶</span></div>
+    </div>
+    <div class="bottom">
+      <div class="hint">مثال توضيحي لواجهة حزمة الملصقات</div>
+      <div class="legend"><i></i> أيقونة الصوت تعني ملصقًا بصوت مدمج</div>
+    </div>
+  </div>
+
+  <div class="footer"><span>whatsapp-sticker-bot · sticker pack</span><span>واجهة توضيحية — ليست لقطة شاشة حقيقية</span></div>
+</div>
+</body>
+</html>

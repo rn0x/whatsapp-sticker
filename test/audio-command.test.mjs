@@ -1,0 +1,139 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createTestDb, silentLogger } from './helpers/db.mjs';
+import { audioCommand } from '../src/commands/audio.mjs';
+
+function commandContext(ctx, message, quotedMessage = null) {
+  const chat = ctx.repos.chats.getByWaId('audio-chat@c.us');
+  return {
+    message,
+    quotedMessage,
+    command: { name: 'audio' },
+    user: ctx.repos.users.getByWaId('audio-chat@c.us'),
+    chat,
+    chatWaId: 'audio-chat@c.us',
+    userWaId: 'audio-chat@c.us',
+    isGroup: false,
+    isGroupAdmin: false,
+    isGlobalAdmin: false,
+    service: {},
+    repos: ctx.repos,
+    queue: ctx.queue,
+    sender: {},
+    config: ctx.config,
+    logger: silentLogger(),
+    version: '1.0.0',
+  };
+}
+
+function mediaMessage({ id, type, hasMedia = true, body = '#audio' }) {
+  return {
+    id: { _serialized: id },
+    from: 'audio-chat@c.us',
+    author: 'audio-chat@c.us',
+    body,
+    type,
+    hasMedia,
+    isGif: false,
+    isStatus: false,
+    fromMe: false,
+    hasQuotedMsg: false,
+    mentionedIds: [],
+    timestamp: 1,
+  };
+}
+
+test('#audio queues a video for the video-audio fallback', async () => {
+  const ctx = await createTestDb({
+    users: ['audio-chat@c.us'],
+    chats: [['audio-chat@c.us', 'private', 'AUTO']],
+  });
+  try {
+    const message = mediaMessage({ id: 'audio-command-1', type: 'video' });
+    const result = await audioCommand(commandContext(ctx, message));
+    assert.equal(result.queued, true);
+
+    const chat = ctx.repos.chats.getByWaId('audio-chat@c.us');
+    const jobs = ctx.repos.jobs.listByChat(chat.id, 20);
+    const ingest = jobs.find((job) => job.type === 'ingest');
+    assert.ok(ingest);
+    const payload = JSON.parse(ingest.payload_json);
+    assert.equal(payload.kind, 'video_audio');
+    assert.equal(payload.explicitAudio, true);
+    assert.equal(payload.sourceMessageId, 'audio-command-1');
+    assert.equal(payload.requestMessageId, 'audio-command-1');
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('#audio can target a quoted voice note', async () => {
+  const ctx = await createTestDb({
+    users: ['audio-chat@c.us'],
+    chats: [['audio-chat@c.us', 'private', 'AUTO']],
+  });
+  try {
+    const command = mediaMessage({ id: 'audio-command-2', type: 'chat', hasMedia: false });
+    const quoted = mediaMessage({ id: 'quoted-voice-2', type: 'ptt' });
+    const result = await audioCommand(commandContext(ctx, command, quoted));
+    assert.equal(result.queued, true);
+
+    const chat = ctx.repos.chats.getByWaId('audio-chat@c.us');
+    const jobs = ctx.repos.jobs.listByChat(chat.id, 20);
+    const ingest = jobs.find((job) => job.type === 'ingest');
+    assert.ok(ingest);
+    const payload = JSON.parse(ingest.payload_json);
+    assert.equal(payload.kind, 'audio');
+    assert.equal(payload.explicitAudio, true);
+    assert.equal(payload.sourceMessageId, 'quoted-voice-2');
+    assert.equal(payload.requestMessageId, 'audio-command-2');
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('#audio can target a quoted voice note even when the quoted model omits hasMedia', async () => {
+  const ctx = await createTestDb({
+    users: ['audio-chat@c.us'],
+    chats: [['audio-chat@c.us', 'private', 'AUTO']],
+  });
+  try {
+    const command = mediaMessage({ id: 'audio-command-4', type: 'chat', hasMedia: false });
+    // WhatsApp Web's quoted-message model may not expose directPath. The
+    // worker re-fetches the source by id, so the command must still queue it.
+    const quoted = mediaMessage({ id: 'quoted-voice-4', type: 'ptt', hasMedia: false });
+    const result = await audioCommand(commandContext(ctx, command, quoted));
+    assert.equal(result.queued, true);
+
+    const chat = ctx.repos.chats.getByWaId('audio-chat@c.us');
+    const jobs = ctx.repos.jobs.listByChat(chat.id, 20);
+    const ingest = jobs.find((job) => job.type === 'ingest');
+    assert.ok(ingest);
+    const payload = JSON.parse(ingest.payload_json);
+    assert.equal(payload.kind, 'audio');
+    assert.equal(payload.explicitAudio, true);
+    assert.equal(payload.sourceMessageId, 'quoted-voice-4');
+    assert.equal(payload.requestMessageId, 'audio-command-4');
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('#audio explains that images and stickers have no audio', async () => {
+  const ctx = await createTestDb({
+    users: ['audio-chat@c.us'],
+    chats: [['audio-chat@c.us', 'private', 'AUTO']],
+  });
+  try {
+    const message = mediaMessage({ id: 'audio-command-3', type: 'image' });
+    const result = await audioCommand(commandContext(ctx, message));
+    assert.equal(result.queued, false);
+
+    const chat = ctx.repos.chats.getByWaId('audio-chat@c.us');
+    const textJobs = ctx.repos.jobs.listByChat(chat.id, 20).filter((job) => job.type === 'text');
+    assert.equal(textJobs.length, 1);
+    assert.match(JSON.parse(textJobs[0].payload_json).text, /فيديو|صوت/);
+  } finally {
+    await ctx.cleanup();
+  }
+});

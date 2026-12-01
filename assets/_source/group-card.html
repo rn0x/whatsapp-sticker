@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; width: 1200px; height: 630px; overflow: hidden; }
+  body { font-family: "Segoe UI", Tahoma, Arial, sans-serif; background: #07111f; color: #f8fafc; }
+  .page {
+    position: relative; width: 1200px; height: 630px; overflow: hidden;
+    background:
+      radial-gradient(circle at 12% 18%, rgba(251,191,36,0.26), transparent 30%),
+      radial-gradient(circle at 88% 82%, rgba(37,211,102,0.22), transparent 32%),
+      linear-gradient(135deg, #07111f 0%, #0b1729 52%, #0d241b 100%);
+  }
+  .grid { position: absolute; inset: 0; background-image: linear-gradient(rgba(148,163,184,0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,0.07) 1px, transparent 1px); background-size: 48px 48px; mask-image: linear-gradient(to bottom, rgba(0,0,0,0.9), transparent 95%); }
+  .sticker-bg { position: absolute; inset: -40px; display: grid; grid-template-columns: repeat(7, 1fr); gap: 18px; opacity: 0.18; filter: blur(2.5px); transform: rotate(-8deg) scale(1.12); }
+  .sticker-bg div { aspect-ratio: 1; border-radius: 26px; display: grid; place-items: center; font-size: 72px; background: linear-gradient(145deg, #1e3a8a, #0ea5e9); box-shadow: 0 10px 30px rgba(0,0,0,0.3); }
+  .sticker-bg div:nth-child(2n) { background: linear-gradient(145deg, #7c2d12, #f59e0b); }
+  .sticker-bg div:nth-child(3n) { background: linear-gradient(145deg, #14532d, #22c55e); }
+  .sticker-bg div:nth-child(4n) { background: linear-gradient(145deg, #581c87, #a855f7); }
+  .sticker-bg div:nth-child(5n) { background: linear-gradient(145deg, #831843, #ec4899); }
+  .overlay { position: absolute; inset: 0; background: radial-gradient(circle at 50% 45%, rgba(2,6,23,0.18), rgba(2,6,23,0.72) 70%); }
+  .content { position: relative; z-index: 2; height: 100%; display: flex; align-items: center; gap: 42px; padding: 56px 74px; }
+  .logo { flex: 0 0 190px; width: 190px; height: 190px; border-radius: 42px; box-shadow: 0 28px 70px rgba(0,0,0,0.42), 0 0 0 1px rgba(255,255,255,0.12); }
+  .text { flex: 1; text-align: center; }
+  .badge { display: inline-flex; align-items: center; gap: 8px; padding: 8px 13px; border-radius: 999px; background: rgba(251,191,36,0.14); border: 1px solid rgba(251,191,36,0.35); color: #fde68a; font-size: 14px; font-weight: 800; }
+  .badge i { width: 8px; height: 8px; border-radius: 50%; background: #fbbf24; box-shadow: 0 0 0 5px rgba(251,191,36,0.12); }
+  h1 { margin: 16px 0 2px; font-size: 76px; line-height: 0.95; letter-spacing: -2px; color: #fbbf24; text-shadow: 0 4px 0 rgba(120,53,15,0.55), 0 18px 40px rgba(0,0,0,0.35); direction: ltr; text-align: center; }
+  h2 { margin: 0; font-size: 38px; line-height: 1.2; color: #f8fafc; font-weight: 800; }
+  p { margin: 14px auto 0; max-width: 680px; color: #b6c4d6; font-size: 20px; line-height: 1.65; }
+  .link { display: inline-block; margin-top: 24px; padding: 12px 18px; border-radius: 12px; background: #0b1729; border: 1px solid rgba(148,163,184,0.22); color: #d1fae5; font-size: 16px; font-weight: 700; direction: rtl; }
+  .link span { color: #5eead4; }
+  .footer { position: absolute; left: 74px; right: 74px; bottom: 22px; z-index: 2; display: flex; justify-content: space-between; color: #6f8298; font-size: 12px; letter-spacing: 0.4px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="grid"></div>
+  <div class="sticker-bg">
+    <div>😂</div><div>😭</div><div>👏</div><div>😎</div><div>🎬</div><div>😡</div><div>🤔</div>
+    <div>🐱</div><div>🥳</div><div>🙃</div><div>🎵</div><div>🤯</div><div>😴</div><div>💬</div>
+    <div>🫶</div><div>🔥</div><div>✨</div><div>🟡</div><div>💚</div><div>🎨</div><div>😂</div>
+  </div>
+  <div class="overlay"></div>
+  <div class="content">
+    <img class="logo" src="../logo.svg" alt="شعار بوت ملصقات واتساب">
+    <div class="text">
+      <div class="badge"><i></i> مجموعة واتساب رسمية</div>
+      <h1>Sticker World</h1>
+      <h2>عالم الملصقات</h2>
+      <p>انضم إلى مجموعة الملصقات: أفكار، تحديثات، أمثلة، ومساعدة مباشرة من مجتمع بوت الملصقات.</p>
+      <div class="link"><span>💬</span> انضم إلى مجموعة واتساب</div>
+    </div>
+  </div>
+  <div class="footer"><span>whatsapp-sticker-bot · community</span><span>انضم، شارك، واصنع ملصقاتك</span></div>
+</div>
+</body>
+</html>

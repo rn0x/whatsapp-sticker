@@ -1,0 +1,48 @@
+# ---------------------------------------------------------------------------
+# Secrets and runtime state - never commit these
+# ---------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+.wwebjs_auth/
+.wwebjs_cache/
+data/
+media/
+tmp/
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.db-wal
+*.db-shm
+
+# ---------------------------------------------------------------------------
+# Dependencies, builds and tooling
+# ---------------------------------------------------------------------------
+node_modules/
+coverage/
+.nyc_output/
+dist/
+build/
+*.tsbuildinfo
+
+# Internal build plan — keep local, do not publish
+plan.md
+
+# ---------------------------------------------------------------------------
+# Logs and OS/editor noise
+# ---------------------------------------------------------------------------
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo

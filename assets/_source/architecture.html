@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; width: 1600px; height: 1000px; overflow: hidden; }
+  body {
+    font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+    background: #07111f; color: #e5edf7;
+  }
+  .page {
+    position: relative; width: 1600px; height: 1000px; padding: 48px 60px 44px;
+    background:
+      radial-gradient(circle at 8% 8%, rgba(37,211,102,0.18), transparent 26%),
+      radial-gradient(circle at 94% 18%, rgba(59,130,246,0.16), transparent 28%),
+      radial-gradient(circle at 60% 100%, rgba(20,184,166,0.14), transparent 32%),
+      linear-gradient(140deg, #07111f 0%, #0a1728 55%, #061b1a 100%);
+    overflow: hidden;
+  }
+  .grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(148,163,184,0.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(148,163,184,0.06) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: linear-gradient(to bottom, rgba(0,0,0,0.9), transparent 95%);
+  }
+  .header { position: relative; z-index: 2; display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 30px; }
+  .kicker { color: #5eead4; font-size: 15px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; }
+  h1 { margin: 10px 0 0; font-size: 48px; line-height: 1.1; letter-spacing: -1.2px; color: #fff; }
+  h1 span { color: #93a4b8; font-weight: 500; }
+  .subtitle { width: 520px; color: #93a4b8; font-size: 17px; line-height: 1.65; text-align: left; direction: ltr; }
+  .subtitle b { color: #d1fae5; }
+  .legend { display: flex; gap: 18px; align-items: center; color: #8fa2b8; font-size: 13px; }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-left: 6px; }
+  .legend .g { background: #25d366; } .legend .t { background: #2dd4bf; } .legend .a { background: #fbbf24; } .legend .b { background: #60a5fa; }
+
+  .workspace { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 24px; }
+  .row { display: flex; align-items: center; gap: 16px; }
+  .row.center { justify-content: center; }
+  .stage {
+    position: relative; border-radius: 18px; padding: 16px 18px; min-height: 112px;
+    background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(148,163,184,0.20);
+    box-shadow: 0 16px 42px rgba(0,0,0,0.20), inset 0 1px 0 rgba(255,255,255,0.04);
+    display: flex; flex-direction: column; justify-content: center; gap: 6px;
+  }
+  .stage .icon { position: absolute; top: 14px; left: 15px; font-size: 20px; opacity: 0.95; }
+  .stage .label { color: #f8fafc; font-size: 17px; font-weight: 800; padding-left: 26px; }
+  .stage .desc { color: #9fb0c4; font-size: 13px; line-height: 1.5; padding-left: 26px; }
+  .stage .code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; color: #a7f3d0; background: rgba(37,211,102,0.08); border: 1px solid rgba(37,211,102,0.16); padding: 2px 7px; border-radius: 6px; width: fit-content; margin-left: 26px; direction: ltr; }
+  .stage.whatsapp { border-color: rgba(37,211,102,0.38); background: linear-gradient(145deg, rgba(6,78,59,0.62), rgba(15,23,42,0.86)); }
+  .stage.router { border-color: rgba(45,212,191,0.38); background: linear-gradient(145deg, rgba(13,148,136,0.18), rgba(15,23,42,0.86)); }
+  .stage.command { border-color: rgba(251,191,36,0.34); }
+  .stage.media { border-color: rgba(96,165,250,0.34); }
+  .stage.send { border-color: rgba(37,211,102,0.34); }
+  .arrow {
+    flex: 0 0 34px; height: 34px; display: grid; place-items: center; color: #5eead4;
+    font-size: 26px; font-weight: 700; opacity: 0.9;
+  }
+  .arrow.down { flex: 0 0 28px; height: 28px; font-size: 20px; transform: rotate(90deg); }
+  .branch { flex: 1; display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 22px; background: rgba(2,6,23,0.34); border: 1px solid rgba(148,163,184,0.12); }
+  .branch-title { writing-mode: vertical-rl; transform: rotate(180deg); color: #6f8298; font-size: 12px; font-weight: 800; letter-spacing: 1.6px; text-transform: uppercase; }
+  .branch .stage { flex: 1; min-height: 104px; }
+  .branch .stage .label { font-size: 15px; }
+  .branch .stage .desc { font-size: 12px; }
+  .split-label { position: absolute; right: 50%; top: 6px; transform: translateX(50%); color: #6f8298; font-size: 12px; font-weight: 700; letter-spacing: 1px; }
+  .router-chips { display: flex; gap: 6px; flex-wrap: wrap; padding-left: 26px; margin-top: 2px; }
+  .router-chips span { font-size: 10px; padding: 3px 7px; border-radius: 999px; color: #cbd5e1; background: rgba(148,163,184,0.10); border: 1px solid rgba(148,163,184,0.16); }
+  .foundation {
+    position: relative; z-index: 2; margin-top: 24px; padding: 20px 22px 18px;
+    border-radius: 22px; background: rgba(2,6,23,0.44); border: 1px solid rgba(148,163,184,0.16);
+  }
+  .foundation-title { color: #6f8298; font-size: 12px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 14px; }
+  .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .card { padding: 14px 15px; border-radius: 15px; background: rgba(15,23,42,0.72); border: 1px solid rgba(148,163,184,0.14); }
+  .card .top { display: flex; align-items: center; gap: 8px; color: #f8fafc; font-size: 14px; font-weight: 800; }
+  .card .top span { font-size: 17px; }
+  .card .text { color: #93a4b8; font-size: 12px; line-height: 1.55; margin-top: 7px; }
+  .states { display: flex; align-items: center; gap: 5px; margin-top: 9px; flex-wrap: wrap; direction: ltr; }
+  .states b { font-family: Consolas, monospace; font-size: 10px; color: #cbd5e1; background: rgba(148,163,184,0.10); border: 1px solid rgba(148,163,184,0.14); border-radius: 5px; padding: 2px 5px; font-weight: 500; }
+  .states i { color: #5eead4; font-style: normal; font-size: 11px; }
+  .footer { position: absolute; left: 60px; right: 60px; bottom: 16px; z-index: 2; display: flex; justify-content: space-between; color: #53657b; font-size: 11px; letter-spacing: 0.4px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="grid"></div>
+  <div class="header">
+    <div>
+      <div class="kicker">System design</div>
+      <h1>كيف يعمل البوت؟ <span>من رسالة واتساب إلى ملصق</span></h1>
+    </div>
+    <div>
+      <div class="subtitle">A durable, crash-safe pipeline: <b>router → ingest → sticker job → sender</b>. Every step is persisted in SQLite before execution.</div>
+      <div class="legend" style="margin-top:10px; justify-content:flex-end;">
+        <span><i class="g"></i>WhatsApp</span>
+        <span><i class="t"></i>Routing</span>
+        <span><i class="a"></i>Commands</span>
+        <span><i class="b"></i>Media jobs</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="workspace">
+    <div class="row center">
+      <div class="stage whatsapp" style="width:245px;">
+        <div class="icon">💬</div>
+        <div class="label">WhatsApp message</div>
+        <div class="desc">رسالة خاصة أو مجموعة، نص أو وسائط.</div>
+      </div>
+      <div class="arrow">←</div>
+      <div class="stage router" style="width:390px;">
+        <div class="icon">🧭</div>
+        <div class="label">Router</div>
+        <div class="desc">يفحص الوضع، الترحيب، الإشارة، والأوامر قبل أي عمل.</div>
+        <div class="router-chips"><span>mode policy</span><span>welcome</span><span>rate limit</span><span>quoted media</span></div>
+      </div>
+      <div class="arrow">←</div>
+      <div class="stage" style="width:245px;">
+        <div class="icon">🔀</div>
+        <div class="label">Two paths</div>
+        <div class="desc">أمر نصي، أو وسائط تحتاج معالجة.</div>
+        <div class="code">command | ingest</div>
+      </div>
+    </div>
+
+    <div class="row" style="align-items:stretch;">
+      <div class="branch">
+        <div class="branch-title">Command path</div>
+        <div class="stage command">
+          <div class="icon">⌨️</div>
+          <div class="label">Command parser</div>
+          <div class="desc">#sticker · #audio · #mode · #name</div>
+          <div class="code">text</div>
+        </div>
+        <div class="arrow">←</div>
+        <div class="stage command">
+          <div class="icon">🗂️</div>
+          <div class="label">Text job</div>
+          <div class="desc">ردود عربية، ترحيب، إشعارات، وأخطاء لطيفة.</div>
+          <div class="code">jobs(type=text)</div>
+        </div>
+        <div class="arrow">←</div>
+        <div class="stage send">
+          <div class="icon">✅</div>
+          <div class="label">Arabic reply</div>
+          <div class="desc">إرسال مرة واحدة مع idempotency key.</div>
+        </div>
+      </div>
+
+      <div class="branch">
+        <div class="branch-title">Media path</div>
+        <div class="stage media">
+          <div class="icon">📥</div>
+          <div class="label">Media ingest</div>
+          <div class="desc">تنزيل، file-type، SHA-256، وحفظ المصدر.</div>
+          <div class="code">jobs(type=ingest)</div>
+        </div>
+        <div class="arrow">←</div>
+        <div class="stage media">
+          <div class="icon">🎨</div>
+          <div class="label">Sticker job</div>
+          <div class="desc">حصة ذرّية، كاش، sharp/ffmpeg، وWebP 512×512.</div>
+          <div class="code">sticker | audio_sticker</div>
+        </div>
+        <div class="arrow">←</div>
+        <div class="stage send">
+          <div class="icon">🚀</div>
+          <div class="label">Sender</div>
+          <div class="desc">إرسال الملصق أو الملصق الصوتي، ثم استهلاك الحصة.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="foundation">
+      <div class="foundation-title">Durable core · الطبقة المتينة</div>
+      <div class="cards">
+        <div class="card">
+          <div class="top"><span>🗃️</span> SQLite queue</div>
+          <div class="text">المصدر الوحيد للحقيقة. كل انتقال حالة محفوظ قبل التنفيذ.</div>
+          <div class="states"><b>queued</b><i>→</i><b>running</b><i>→</i><b>succeeded</b><i>|</i><b>dead</b></div>
+        </div>
+        <div class="card">
+          <div class="top"><span>⏱️</span> Scheduler</div>
+          <div class="text">Leases + heartbeats + startup sweep. استعادة آمنة بعد الانهيار.</div>
+          <div class="states"><b>fairness</b><i>·</i><b>aging</b><i>·</i><b>per-user limit</b></div>
+        </div>
+        <div class="card">
+          <div class="top"><span>♻️</span> Cache & dedup</div>
+          <div class="text">كاش SHA-256 للمصادر والنواتج، ومفاتيح idempotency لكل طلب.</div>
+          <div class="states"><b>sources</b><i>·</i><b>stickers</b><i>·</i><b>TTL</b></div>
+        </div>
+        <div class="card">
+          <div class="top"><span>📈</span> Observability</div>
+          <div class="text">pino JSON logs وPrometheus metrics وhealth/readiness.</div>
+          <div class="states"><b>/healthz</b><i>·</i><b>/readyz</b><i>·</i><b>/metrics</b></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="foundation" style="margin-top:0;">
+      <div class="foundation-title">Guardrails · الحدود والأمان</div>
+      <div class="cards">
+        <div class="card">
+          <div class="top"><span>🎟️</span> Rolling quota</div>
+          <div class="text">حصة 24 ساعة متدحرجة، حجز ذرّي وإعادة جدولة بدل الفقدان.</div>
+          <div class="states"><b>reserve</b><i>→</i><b>consume</b><i>|</i><b>release</b></div>
+        </div>
+        <div class="card">
+          <div class="top"><span>🚦</span> Rate limits</div>
+          <div class="text">Token bucket لثلاثة نطاقات: مستخدم، مجموعة، وعام.</div>
+          <div class="states"><b>user</b><i>·</i><b>group</b><i>·</i><b>global</b></div>
+        </div>
+        <div class="card">
+          <div class="top"><span>🛡️</span> Media validation</div>
+          <div class="text">file-type فعلي، حدود حجم ومدة، وتنظيف دوري للملفات المؤقتة.</div>
+          <div class="states"><b>MIME</b><i>·</i><b>512×512</b><i>·</i><b>≤ 1 MB</b></div>
+        </div>
+        <div class="card">
+          <div class="top"><span>🔒</span> Privacy</div>
+          <div class="text">لا حفظ لمحتوى الرسائل؛ الوسائط مؤقتة للمعالجة فقط.</div>
+          <div class="states"><b>TTL cache</b><i>·</i><b>no message text</b></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <span>whatsapp-sticker-bot · architecture</span>
+    <span>Every job is durable · every send is idempotent</span>
+  </div>
+</div>
+</body>
+</html>

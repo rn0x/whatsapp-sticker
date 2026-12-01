@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>بوت واتساب للملصقات | تحويل الصور والفيديو والصوت إلى ملصقات</title>
+  <meta name="description" content="بوت واتساب عربي لتحويل الصور والفيديو وGIF والرسائل الصوتية إلى ملصقات واتساب. طابور SQLite متين، ملصقات صوتية، حصص ذرّية، أوضاع مجموعات، وتوثيق كامل.">
+  <meta name="keywords" content="بوت واتساب, ملصقات واتساب, ملصقات صوتية, تحويل فيديو إلى ملصق, WhatsApp Sticker Bot, Sticker Maker, Node.js, SQLite, Docker">
+  <meta name="author" content="rn0x">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="theme-color" content="#07111f">
+  <link rel="canonical" href="https://rn0x.github.io/whatsapp-sticker/">
+
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ar_AR">
+  <meta property="og:site_name" content="WhatsApp Sticker Bot">
+  <meta property="og:url" content="https://rn0x.github.io/whatsapp-sticker/">
+  <meta property="og:title" content="بوت واتساب للملصقات — صور، فيديو، وصوت إلى ملصقات">
+  <meta property="og:description" content="حوّل الصور والفيديو والرسائل الصوتية إلى ملصقات واتساب. طابور SQLite متين، حصص ذرّية، وجدولة عادلة.">
+  <meta property="og:image" content="https://rn0x.github.io/whatsapp-sticker/assets/og-image.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="بوت واتساب للملصقات — WhatsApp Sticker Bot">
+
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="بوت واتساب للملصقات — WhatsApp Sticker Bot">
+  <meta name="twitter:description" content="صور، فيديو، GIF، ورسائل صوتية إلى ملصقات واتساب. طابور متين، ملصقات صوتية، وتوثيق كامل.">
+  <meta name="twitter:image" content="https://rn0x.github.io/whatsapp-sticker/assets/og-image.jpg">
+  <meta name="twitter:image:alt" content="WhatsApp Sticker Bot banner">
+
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preload" as="image" href="assets/screenshots/sticker-pack.webp" fetchpriority="high">
+  <script>document.documentElement.classList.add("js");</script>
+  <link rel="stylesheet" href="styles.css">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://rn0x.github.io/whatsapp-sticker/#website",
+        "url": "https://rn0x.github.io/whatsapp-sticker/",
+        "name": "WhatsApp Sticker Bot",
+        "inLanguage": "ar",
+        "description": "بوت واتساب عربي لتحويل الصور والفيديو والرسائل الصوتية إلى ملصقات واتساب."
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://rn0x.github.io/whatsapp-sticker/#app",
+        "name": "WhatsApp Sticker Bot",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Linux, Windows, macOS, Docker",
+        "url": "https://rn0x.github.io/whatsapp-sticker/",
+        "image": "https://rn0x.github.io/whatsapp-sticker/assets/og-image.jpg",
+        "description": "بوت واتساب للملصقات: صور وفيديو وGIF ورسائل صوتية، مع طابور SQLite متين وحصص ذرّية.",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "author": { "@type": "Person", "name": "rn0x", "url": "https://github.com/rn0x" },
+        "sameAs": ["https://github.com/rn0x/whatsapp-sticker"]
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://rn0x.github.io/whatsapp-sticker/#faq",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "هل البوت رسمي من واتساب؟",
+            "acceptedAnswer": { "@type": "Answer", "text": "لا. البوت مبني على whatsapp-web.js وهو عميل غير رسمي. قد يخالف شروط خدمة واتساب، واستخدامه على مسؤوليتك." }
+          },
+          {
+            "@type": "Question",
+            "name": "هل رقم البوت ثابت؟",
+            "acceptedAnswer": { "@type": "Answer", "text": "لا، قد يتغير الرقم إذا تم حظر الحساب. تحقق من آخر رقم على هذه الصفحة أو من مجموعة واتساب قبل المراسلة." }
+          },
+          {
+            "@type": "Question",
+            "name": "كيف أرسل ملصقًا صوتيًا؟",
+            "acceptedAnswer": { "@type": "Answer", "text": "ردّ على فيديو أو رسالة صوتية بالأمر #audio أو sound. يحاول البوت دمج الصوت في ملصق واحد، ويعود إلى ملصق + فويس منفصل عند فشل الجسر التجريبي." }
+          },
+          {
+            "@type": "Question",
+            "name": "هل يعمل البوت في المجموعات؟",
+            "acceptedAnswer": { "@type": "Answer", "text": "نعم. أوضاع المجموعات: OFF وAUTO وMENTION_ONLY وCOMMAND_ONLY، ويمكن للمشرف تغييرها بالأمر #mode." }
+          },
+          {
+            "@type": "Question",
+            "name": "هل يحفظ البوت محتوى الرسائل؟",
+            "acceptedAnswer": { "@type": "Answer", "text": "لا يحفظ نص الرسائل. تُحفظ حالات المهام في SQLite، وتُستخدم الوسائط مؤقتًا للمعالجة والكاش وفق إعداداتك." }
+          },
+          {
+            "@type": "Question",
+            "name": "كيف أشغّل البوت بنفسي؟",
+            "acceptedAnswer": { "@type": "Answer", "text": "استنسخ المستودع من GitHub، ثم npm ci وانسخ .env.example إلى .env وعدّل الإعدادات، ثم npm test وnpm start. التفاصيل في docs/DEPLOYMENT.md." }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">تخطي إلى المحتوى</a>
+
+  <header class="site-header" id="top">
+    <nav class="nav container" aria-label="التنقل الرئيسي">
+      <a class="brand" href="#top" aria-label="WhatsApp Sticker Bot — الرئيسية">
+        <img src="assets/logo.svg" width="40" height="40" alt="">
+        <span><strong>Sticker Bot</strong><small>WhatsApp Sticker Bot</small></span>
+      </a>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links" aria-label="فتح القائمة">
+        <span></span><span></span><span></span>
+      </button>
+      <div class="nav-links" id="nav-links">
+        <a href="#features">المزايا</a>
+        <a href="#how">كيف يعمل</a>
+        <a href="#examples">أمثلة</a>
+        <a href="#commands">الأوامر</a>
+        <a href="#faq">الأسئلة</a>
+        <a class="nav-cta" href="https://wa.me/966569697241?text=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7%20%D8%A8%D9%88%D8%AA%20%D8%A7%D9%84%D9%85%D9%84%D8%B5%D9%82%D8%A7%D8%AA" target="_blank" rel="noopener">أضف البوت</a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="eyebrow"><span class="pulse"></span> WhatsApp Sticker Bot · v1.0.0</div>
+          <h1>بوت واتساب <span class="grad">للملصقات</span></h1>
+          <p class="lead">حوّل الصور والفيديو وGIF والرسائل الصوتية إلى ملصقات واتساب — بطابور SQLite متين، حصص ذرّية، وجدولة عادلة لا تُفقد المهام.</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="https://wa.me/966569697241?text=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7%20%D8%A8%D9%88%D8%AA%20%D8%A7%D9%84%D9%85%D9%84%D8%B5%D9%82%D8%A7%D8%AA" target="_blank" rel="noopener">💬 أضف البوت الآن</a>
+            <a class="btn btn-secondary" href="https://chat.whatsapp.com/GioKV9P2pwwFdfnN04qBlT" target="_blank" rel="noopener">👥 مجموعة الملصقات</a>
+          </div>
+
+          <aside class="number-note" aria-label="رقم البوت الحالي">
+            <div class="number-head"><span class="live-dot"></span> رقم البوت الحالي</div>
+            <a class="number" href="https://wa.me/966569697241" target="_blank" rel="noopener" dir="ltr">+966 56 969 7241</a>
+            <p>⚠️ الرقم قد يتغير إذا تم حظر الحساب. تحقق من آخر رقم على هذه الصفحة أو من مجموعة واتساب قبل المراسلة.</p>
+            <div class="number-actions">
+              <button class="btn btn-copy" type="button" data-copy="966569697241">نسخ الرقم</button>
+              <span class="updated">آخر تحديث: 1 ديسمبر 2026</span>
+            </div>
+          </aside>
+
+          <div class="trust-row" aria-label="ملخص تقني">
+            <span>✓ 33/33 اختبارًا</span>
+            <span>Node.js 24</span>
+            <span>SQLite</span>
+            <span>Docker</span>
+          </div>
+        </div>
+
+        <div class="hero-media">
+          <figure class="hero-card reveal">
+            <img src="assets/screenshots/sticker-pack.webp" width="1200" height="900" alt="حزمة ملصقات واتساب توضيحية مع أيقونات صوت" fetchpriority="high">
+            <figcaption>ملصقات 512×512 WebP · بعضها بصوت مدمج</figcaption>
+          </figure>
+          <div class="float-badge badge-sound"><span>🔊</span> صوت مدمج</div>
+          <div class="float-badge badge-safe"><span>🛡️</span> بديل آمن تلقائي</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="stats container reveal" aria-label="أرقام سريعة">
+      <div class="stat"><strong>512×512</strong><span>WebP لكل ملصق</span></div>
+      <div class="stat"><strong>≤ 1 MB</strong><span>حد حجم الملصق</span></div>
+      <div class="stat"><strong>24h</strong><span>حصة متدحرجة ذرّية</span></div>
+      <div class="stat"><strong>1</strong><span>عملية لكل حساب</span></div>
+    </section>
+
+    <section class="section" id="features">
+      <div class="container">
+        <div class="section-head reveal">
+          <div class="kicker">Why this bot</div>
+          <h2>مصمّم ليعمل، لا ليبدو جيدًا فقط</h2>
+          <p>كل قرار في البوت مبني على المتانة: لا تفقد مهمة، لا تكرر ملصقًا، ولا تحتكر مستخدم واحد الطابور.</p>
+        </div>
+        <div class="features-grid">
+          <article class="feature reveal"><div class="feature-icon">🗃️</div><h3>طابور SQLite متين</h3><p>كل تحويل وإرسال وترحيب يُسجّل قبل التنفيذ. leases وheartbeats وsweep تعيد المهام بعد الانهيار.</p></article>
+          <article class="feature reveal"><div class="feature-icon">🔊</div><h3>ملصقات صوتية</h3><p>أمر <code>#audio</code> على فيديو أو رسالة صوتية. يحاول دمج الصوت في ملصق واحد، ويعود لبديل آمن عند فشل الجسر.</p></article>
+          <article class="feature reveal"><div class="feature-icon">⚖️</div><h3>حصص وجدولة عادلة</h3><p>حصة 24 ساعة ذرّية، حد تزامن لكل مستخدم، Aging، وأولوية — بلا احتكار.</p></article>
+          <article class="feature reveal"><div class="feature-icon">🚦</div><h3>تحديد معدل ثلاثي</h3><p>Token bucket لكل مستخدم ومجموعة وعالم، مع تأجيل لا فقدان عند تجاوز الحد.</p></article>
+          <article class="feature reveal"><div class="feature-icon">👥</div><h3>أوضاع مجموعات</h3><p><code>OFF</code> و<code>AUTO</code> و<code>MENTION_ONLY</code> و<code>COMMAND_ONLY</code>، مع ترحيب مرة واحدة وحقوق قابلة للتوريث.</p></article>
+          <article class="feature reveal"><div class="feature-icon">📈</div><h3>مراقبة وتشغيل</h3><p><code>/healthz</code> و<code>/readyz</code> و<code>/metrics</code>، سجلات pino، وDocker + systemd/PM2.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="how">
+      <div class="container">
+        <div class="section-head reveal">
+          <div class="kicker">How it works</div>
+          <h2>من رسالة واتساب إلى ملصق</h2>
+          <p>خط أنابيب واضح: router يفحص الوضع والحدود، ثم ingest ينزّل ويتحقق، ثم sticker job يحوّل ويحجز الحصة، ثم sender يرسل مرة واحدة.</p>
+        </div>
+        <figure class="architecture reveal">
+          <img src="assets/architecture.webp" width="1600" height="1000" alt="مخطط معماري يوضح مسار الرسالة من واتساب إلى الطابور والمعالجة والإرسال" loading="lazy">
+          <figcaption>مخطط النظام: WhatsApp → Router → Ingest → Sticker/Audio Job → Sender، مع طبقة SQLite المتينة.</figcaption>
+        </figure>
+        <div class="steps">
+          <article class="step reveal"><span class="step-num">01</span><h3>استقبال وتوجيه</h3><p>يفحص البوت الوضع، الإشارة، الرد، الترحيب، وحد المعدل قبل أي تنزيل.</p></article>
+          <article class="step reveal"><span class="step-num">02</span><h3>تنزيل وتحقق</h3><p>ينزّل الوسائط، يتحقق من النوع الفعلي عبر file-type، ويحسب SHA-256 للكاش.</p></article>
+          <article class="step reveal"><span class="step-num">03</span><h3>حصة وتحويل</h3><p>يحجز الحصة ذريًا، يعيد استخدام الناتج إن وُجد، أو يحوّل عبر sharp/ffmpeg.</p></article>
+          <article class="step reveal"><span class="step-num">04</span><h3>إرسال مرة واحدة</h3><p>يرسل الملصق بمفتاح idempotency، ثم يستهلك الحصة ويحرر الـlease.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="examples">
+      <div class="container">
+        <div class="section-head reveal">
+          <div class="kicker">Examples</div>
+          <h2>أمثلة من الاستخدام</h2>
+          <p>لقطات توضيحية لواجهة البوت: فيديو إلى ملصق صوتي، أوامر عربية، وحزمة ملصقات جاهزة.</p>
+        </div>
+        <div class="gallery">
+          <figure class="shot reveal">
+            <img src="assets/screenshots/audio-sticker-demo.webp" width="1200" height="900" alt="مثال تحويل فيديو إلى ملصق صوتي واحد عبر الأمر #audio" loading="lazy">
+            <figcaption><strong>فيديو + #audio</strong><span>ملصق صوتي واحد، أو بديل آمن عند فشل الجسر.</span></figcaption>
+          </figure>
+          <figure class="shot reveal">
+            <img src="assets/screenshots/commands-demo.webp" width="1200" height="900" alt="مثال أوامر البوت والردود العربية" loading="lazy">
+            <figcaption><strong>أوامر إنجليزية</strong><span>#help، #name، #status — وردود عربية واضحة.</span></figcaption>
+          </figure>
+          <figure class="shot reveal">
+            <img src="assets/screenshots/sticker-pack.webp" width="1200" height="900" alt="مثال حزمة ملصقات واتساب مع أيقونات صوت" loading="lazy">
+            <figcaption><strong>حزمة ملصقات</strong><span>WebP بحجم 512×512 وبحد 1MB، وبعضها بصوت.</span></figcaption>
+          </figure>
+        </div>
+        <p class="note">الصور توضيحية وليست لقطات شاشة حقيقية. جرّب البوت على رقمك أو في مجموعة تجريبية قبل الاستخدام الإنتاجي.</p>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="commands">
+      <div class="container">
+        <div class="section-head reveal">
+          <div class="kicker">Commands</div>
+          <h2>أوامر بسيطة، ردود عربية</h2>
+          <p>الأوامر إنجليزية فقط، والردود عربية. علامة <code>#</code> اختيارية، وحالة الأحرف غير مهمة.</p>
+        </div>
+        <div class="table-wrap reveal">
+          <table class="commands-table">
+            <thead><tr><th>الأمر</th><th>الوظيفة</th></tr></thead>
+            <tbody>
+              <tr><td><code>#sticker</code> / <code>s</code></td><td>تحويل المرفق أو الرسالة المردود عليها إلى ملصق.</td></tr>
+              <tr><td><code>#audio</code> / <code>sound</code></td><td>ملصق صوتي من فيديو أو رسالة صوتية، مع بديل آمن.</td></tr>
+              <tr><td><code>#name &lt;text&gt;</code></td><td>اسم حزمة المستخدم.</td></tr>
+              <tr><td><code>#author &lt;text&gt;</code></td><td>مؤلف حزمة المستخدم.</td></tr>
+              <tr><td><code>#rights</code></td><td>عرض الحقوق الفعلية ومصدرها.</td></tr>
+              <tr><td><code>#group name|author &lt;text&gt;</code></td><td>حقوق المجموعة (مشرف فقط).</td></tr>
+              <tr><td><code>#mode off|auto|mention|command</code></td><td>وضع المجموعة (مشرف فقط).</td></tr>
+              <tr><td><code>#status</code></td><td>حالة الطابور والحصة المتبقية.</td></tr>
+              <tr><td><code>#help</code></td><td>إعادة رسالة الترحيب.</td></tr>
+              <tr><td><code>#stats</code></td><td>إحصاءات المشرف العام (DM فقط).</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="note">التفاصيل الكاملة في <a href="https://github.com/rn0x/whatsapp-sticker/blob/main/docs/COMMANDS.md" target="_blank" rel="noopener">docs/COMMANDS.md</a>.</p>
+      </div>
+    </section>
+
+    <section class="section" id="community">
+      <div class="container community-grid">
+        <figure class="group-visual reveal">
+          <img src="assets/group-sticker-world.webp" width="1200" height="630" alt="بطاقة مجموعة Sticker World على واتساب" loading="lazy">
+        </figure>
+        <div class="community-copy reveal">
+          <div class="kicker">Community</div>
+          <h2>مجتمع Sticker World</h2>
+          <p>انضم إلى مجموعة الملصقات للأفكار، الأمثلة، التحديثات، والمساعدة. شارك ملصقاتك، اسأل عن الأوامر، وتابع أي تغيير في رقم البوت.</p>
+          <div class="community-actions">
+            <a class="btn btn-primary" href="https://chat.whatsapp.com/GioKV9P2pwwFdfnN04qBlT" target="_blank" rel="noopener">👥 انضم إلى المجموعة</a>
+            <a class="btn btn-secondary" href="https://wa.me/966569697241" target="_blank" rel="noopener">💬 راسل البوت</a>
+          </div>
+          <div class="callout"><span>⚠️</span><p><strong>الرقم متغير:</strong> إذا لم يعمل الرقم، تحقق من آخر رقم منشور هنا أو من وصف المجموعة. قد يتغير الرقم عند حظر الحساب.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="faq">
+      <div class="container">
+        <div class="section-head reveal">
+          <div class="kicker">FAQ</div>
+          <h2>أسئلة شائعة</h2>
+          <p>أهم ما تحتاج معرفته قبل الاستخدام أو التشغيل الذاتي.</p>
+        </div>
+        <div class="faq-grid">
+          <details class="faq reveal"><summary>هل البوت رسمي من واتساب؟</summary><p>لا. البوت مبني على <code>whatsapp-web.js</code>، وهو عميل غير رسمي. قد يخالف شروط خدمة واتساب، واستخدامه على مسؤوليتك. خذ نسخة احتياطية من الجلسة والبيانات.</p></details>
+          <details class="faq reveal"><summary>هل رقم البوت ثابت؟</summary><p>لا، قد يتغير الرقم إذا تم حظر الحساب. تحقق من آخر رقم على هذه الصفحة أو من مجموعة واتساب قبل المراسلة. لا تعتمد على رقم محفوظ من فترة طويلة.</p></details>
+          <details class="faq reveal"><summary>كيف أرسل ملصقًا صوتيًا؟</summary><p>ردّ على فيديو أو رسالة صوتية بالأمر <code>#audio</code> أو <code>sound</code>. يحاول البوت دمج الصوت في ملصق واحد، ويعود إلى ملصق + فويس منفصل عند فشل الجسر التجريبي.</p></details>
+          <details class="faq reveal"><summary>هل يعمل في المجموعات؟</summary><p>نعم. الأوضاع: <code>OFF</code>، <code>AUTO</code>، <code>MENTION_ONLY</code>، <code>COMMAND_ONLY</code>. المشرف يغيّرها بـ<code>#mode</code>. الترحيب يرسل مرة واحدة وفق <code>WELCOME_IN_GROUPS</code> و<code>WELCOME_COOLDOWN_HOURS</code>.</p></details>
+          <details class="faq reveal"><summary>هل يحفظ محتوى الرسائل؟</summary><p>لا يحفظ نص الرسائل. تُحفظ حالات المهام في SQLite، وتُستخدم الوسائط مؤقتًا للمعالجة والكاش وفق إعداداتك. راجع <a href="https://github.com/rn0x/whatsapp-sticker/blob/main/docs/PRIVACY.md" target="_blank" rel="noopener">سياسة الخصوصية</a>.</p></details>
+          <details class="faq reveal"><summary>كيف أشغّله بنفسي؟</summary><p>استنسخ المستودع، ثم <code>npm ci</code>، انسخ <code>.env.example</code> إلى <code>.env</code>، عدّل الإعدادات، ثم <code>npm test</code> و<code>npm start</code>. التفاصيل في <a href="https://github.com/rn0x/whatsapp-sticker/blob/main/docs/DEPLOYMENT.md" target="_blank" rel="noopener">docs/DEPLOYMENT.md</a>.</p></details>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="install">
+      <div class="container install-grid">
+        <div class="install-copy reveal">
+          <div class="kicker">Self-host</div>
+          <h2>شغّله على خادمك</h2>
+          <p>المشروع مفتوح المصدر، بلا خدمات خارجية إلزامية. تحتاج Node.js 24 وChromium (Puppeteer) وSQLite. ffmpeg وsharp مضمّنان.</p>
+          <ul class="check-list">
+            <li>طابور مهام متين واستعادة بعد الانهيار.</li>
+            <li>Docker Compose وsystemd/PM2.</li>
+            <li>توثيق كامل للبنية والأوامر والنشر.</li>
+          </ul>
+          <a class="btn btn-primary" href="https://github.com/rn0x/whatsapp-sticker" target="_blank" rel="noopener">⭐ افتح المستودع على GitHub</a>
+        </div>
+        <div class="code-card reveal">
+          <div class="code-head"><span>Terminal</span><button class="btn btn-copy small" type="button" data-copy="git clone https://github.com/rn0x/whatsapp-sticker.git&#10;cd whatsapp-sticker&#10;npm ci&#10;cp .env.example .env&#10;npm test&#10;npm start">نسخ</button></div>
+          <pre><code>git clone https://github.com/rn0x/whatsapp-sticker.git
+cd whatsapp-sticker
+npm ci
+cp .env.example .env
+npm test
+npm start</code></pre>
+          <p class="code-note">Windows: استخدم <code>copy .env.example .env</code> بدل <code>cp</code>.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section tags-section" id="tags" aria-labelledby="tags-title">
+      <div class="container">
+        <div class="tags-head">
+          <div>
+            <div class="kicker">Project tags</div>
+            <h2 id="tags-title">وسوم المشروع</h2>
+            <p>50 هاشتاقًا مرتبطًا بالمشروع للبحث والمشاركة. الوسوم وحدها لا تضمن الترتيب؛ المحتوى والروابط والأداء هي الأساس.</p>
+          </div>
+        </div>
+        <div class="tags" aria-label="هاشتاقات المشروع">
+          <span class="tag">#بوت_واتساب</span><span class="tag">#ملصقات_واتساب</span><span class="tag">#ملصقات</span><span class="tag">#واتساب</span><span class="tag">#بوت_ملصقات</span>
+          <span class="tag">#ملصقات_صوتية</span><span class="tag">#تحويل_صور</span><span class="tag">#تحويل_فيديو</span><span class="tag">#صناعة_ملصقات</span><span class="tag">#ملصقات_متحركة</span>
+          <span class="tag">#واتساب_بوت</span><span class="tag">#بوت_واتساب_العربي</span><span class="tag">#أتمتة_واتساب</span><span class="tag">#واجهات_واتساب</span><span class="tag">#WhatsAppStickers</span>
+          <span class="tag">#StickerBot</span><span class="tag">#WhatsAppBot</span><span class="tag">#StickerMaker</span><span class="tag">#AnimatedStickers</span><span class="tag">#SoundStickers</span>
+          <span class="tag">#WhatsAppStickerBot</span><span class="tag">#NodeJS</span><span class="tag">#SQLite</span><span class="tag">#Docker</span><span class="tag">#OpenSource</span>
+          <span class="tag">#JavaScript</span><span class="tag">#WhatsAppWebJS</span><span class="tag">#Sharp</span><span class="tag">#FFmpeg</span><span class="tag">#Puppeteer</span>
+          <span class="tag">#ArabicBot</span><span class="tag">#بوت_عربي</span><span class="tag">#ملصقات_مجانية</span><span class="tag">#ملصقات_ميمز</span><span class="tag">#ميمز_واتساب</span>
+          <span class="tag">#تحويل_GIF</span><span class="tag">#ملصقات_ويب</span><span class="tag">#بوت_واتساب_مجاني</span><span class="tag">#إدارة_مجموعات_واتساب</span><span class="tag">#أوامر_واتساب</span>
+          <span class="tag">#ملصقات_WhatsApp</span><span class="tag">#StickerPack</span><span class="tag">#WebP</span><span class="tag">#ملصقات_شفافة</span><span class="tag">#تحويل_رسائل_صوتية</span>
+          <span class="tag">#ملصقات_بصوت</span><span class="tag">#بوت_ملصقات_واتساب</span><span class="tag">#دليل_واتساب</span><span class="tag">#تطوير_بوتات</span><span class="tag">#مشروع_مفتوح_المصدر</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div class="footer-brand">
+        <a class="brand" href="#top"><img src="assets/logo.svg" width="40" height="40" alt=""><span><strong>Sticker Bot</strong><small>WhatsApp Sticker Bot</small></span></a>
+        <p>بوت ملصقات عربي مبني على whatsapp-web.js وSQLite. مشروع مفتوح المصدر — استخدمه على مسؤوليتك.</p>
+      </div>
+      <div class="footer-col">
+        <h3>المشروع</h3>
+        <a href="#features">المزايا</a>
+        <a href="#how">كيف يعمل</a>
+        <a href="#commands">الأوامر</a>
+        <a href="#install">التشغيل</a>
+      </div>
+      <div class="footer-col">
+        <h3>روابط</h3>
+        <a href="https://github.com/rn0x/whatsapp-sticker" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/rn0x/whatsapp-sticker/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noopener">التوثيق</a>
+        <a href="https://chat.whatsapp.com/GioKV9P2pwwFdfnN04qBlT" target="_blank" rel="noopener">مجموعة واتساب</a>
+        <a href="https://wa.me/966569697241" target="_blank" rel="noopener">رقم البوت</a>
+      </div>
+      <div class="footer-col">
+        <h3>تنبيه</h3>
+        <p class="footer-note">رقم البوت قد يتغير عند الحظر. تحقق من هذه الصفحة أو المجموعة. whatsapp-web.js غير رسمي وقد يخالف شروط واتساب.</p>
+      </div>
+    </div>
+    <div class="container footer-bottom">
+      <span>© <span data-year>2026</span> rn0x · WhatsApp Sticker Bot</span>
+      <span>آخر تحديث للرقم: 1 ديسمبر 2026</span>
+    </div>
+  </footer>
+
+  <button class="back-to-top" type="button" aria-label="العودة إلى الأعلى" hidden>↑</button>
+  <div class="copy-status sr-only" aria-live="polite"></div>
+  <script src="app.js" defer></script>
+</body>
+</html>

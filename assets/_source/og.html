@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; width: 1200px; height: 630px; overflow: hidden; }
+  body { font-family: "Segoe UI", Tahoma, Arial, sans-serif; background: #07111f; color: #f8fafc; }
+  .page { position: relative; width: 1200px; height: 630px; overflow: hidden; padding: 54px 64px; background: radial-gradient(circle at 10% 12%, rgba(37,211,102,0.24), transparent 30%), radial-gradient(circle at 90% 88%, rgba(20,184,166,0.18), transparent 32%), linear-gradient(135deg, #07111f 0%, #0b1729 54%, #071c1a 100%); }
+  .grid { position: absolute; inset: 0; background-image: linear-gradient(rgba(148,163,184,0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,0.07) 1px, transparent 1px); background-size: 48px 48px; mask-image: linear-gradient(to bottom, rgba(0,0,0,0.9), transparent 95%); }
+  .content { position: relative; z-index: 2; display: flex; align-items: center; gap: 46px; height: 100%; }
+  .logo { flex: 0 0 180px; width: 180px; height: 180px; border-radius: 40px; box-shadow: 0 28px 70px rgba(0,0,0,0.42), 0 0 0 1px rgba(255,255,255,0.12); }
+  .text { flex: 1; }
+  .kicker { display: inline-flex; align-items: center; gap: 9px; padding: 8px 13px; border-radius: 999px; background: rgba(37,211,102,0.12); border: 1px solid rgba(37,211,102,0.3); color: #bbf7d0; font-size: 14px; font-weight: 800; }
+  .kicker i { width: 8px; height: 8px; border-radius: 50%; background: #25d366; box-shadow: 0 0 0 5px rgba(37,211,102,0.13); }
+  h1 { margin: 18px 0 8px; font-size: 64px; line-height: 1.02; letter-spacing: -1.8px; color: #fff; }
+  h1 span { background: linear-gradient(90deg, #25d366, #5eead4 55%, #fbbf24); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  p { margin: 0; max-width: 760px; color: #b6c4d6; font-size: 22px; line-height: 1.65; }
+  .chips { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 22px; }
+  .chip { padding: 8px 13px; border-radius: 9px; background: rgba(16,185,129,0.11); border: 1px solid rgba(52,211,153,0.26); color: #d1fae5; font-size: 14px; font-weight: 700; direction: ltr; }
+  .chip.gold { background: rgba(245,158,11,0.11); border-color: rgba(251,191,36,0.26); color: #fde68a; }
+  .url { margin-top: 24px; color: #5eead4; font-size: 16px; font-weight: 700; direction: ltr; letter-spacing: 0.3px; }
+  .footer { position: absolute; left: 64px; right: 64px; bottom: 20px; z-index: 2; display: flex; justify-content: space-between; color: #53657b; font-size: 12px; letter-spacing: 0.4px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="grid"></div>
+  <div class="content">
+    <img class="logo" src="../logo.svg" alt="WhatsApp Sticker Bot logo">
+    <div class="text">
+      <div class="kicker"><i></i> WhatsApp Sticker Bot · v1.0.0</div>
+      <h1>بوت واتساب <span>للملصقات</span></h1>
+      <p>صور، فيديو، GIF، ورسائل صوتية → ملصقات واتساب. طابور SQLite متين، حصص ذرّية، وجدولة عادلة.</p>
+      <div class="chips"><span class="chip">#sticker</span><span class="chip gold">#audio</span><span class="chip">Node.js 24</span><span class="chip">Docker</span></div>
+      <div class="url">rn0x.github.io/whatsapp-sticker</div>
+    </div>
+  </div>
+  <div class="footer"><span>whatsapp-sticker-bot · open source</span><span>Crash-safe · Durable · Arabic-first</span></div>
+</div>
+</body>
+</html>

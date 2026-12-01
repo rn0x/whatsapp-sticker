@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; width: 1200px; height: 900px; overflow: hidden; }
+  body { font-family: "Segoe UI", Tahoma, Arial, sans-serif; background: #07111f; color: #e5edf7; }
+  .page {
+    position: relative; width: 1200px; height: 900px; padding: 46px 54px;
+    background:
+      radial-gradient(circle at 10% 10%, rgba(37,211,102,0.18), transparent 28%),
+      radial-gradient(circle at 92% 84%, rgba(20,184,166,0.16), transparent 30%),
+      linear-gradient(140deg, #07111f, #0a1728 58%, #061b1a);
+    overflow: hidden;
+  }
+  .grid { position: absolute; inset: 0; background-image: linear-gradient(rgba(148,163,184,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,0.06) 1px, transparent 1px); background-size: 44px 44px; mask-image: linear-gradient(to bottom, rgba(0,0,0,0.9), transparent 96%); }
+  .top { position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: flex-end; }
+  .kicker { color: #5eead4; font-size: 13px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; }
+  h1 { margin: 8px 0 0; font-size: 38px; line-height: 1.15; letter-spacing: -0.8px; color: #fff; }
+  h1 span { color: #93a4b8; font-weight: 500; }
+  .pill { padding: 8px 13px; border-radius: 999px; background: rgba(37,211,102,0.12); border: 1px solid rgba(37,211,102,0.3); color: #bbf7d0; font-size: 12px; font-weight: 800; direction: ltr; }
+  .content { position: relative; z-index: 2; display: flex; gap: 52px; align-items: center; margin-top: 32px; }
+  .phone-wrap { position: relative; width: 500px; height: 735px; flex: 0 0 500px; }
+  .glow { position: absolute; inset: 30px 10px 10px; border-radius: 50%; background: radial-gradient(circle, rgba(37,211,102,0.22), transparent 68%); filter: blur(18px); }
+  .phone {
+    position: absolute; left: 18px; top: 0; width: 465px; height: 720px; border-radius: 42px; padding: 12px;
+    background: linear-gradient(160deg, #1e293b, #0f172a 55%, #020617);
+    border: 1px solid rgba(148,163,184,0.30); box-shadow: 0 30px 80px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.08);
+    transform: rotate(-1.2deg);
+  }
+  .screen { width: 100%; height: 100%; border-radius: 31px; overflow: hidden; background: #0b141a; display: flex; flex-direction: column; }
+  .wa-header { height: 68px; display: flex; align-items: center; gap: 12px; padding: 0 18px; background: #202c33; border-bottom: 1px solid rgba(255,255,255,0.04); }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(135deg, #25d366, #0ea5e9); display: grid; place-items: center; color: #062e1b; font-weight: 900; font-size: 19px; }
+  .wa-name { font-size: 16px; font-weight: 800; color: #e9edef; }
+  .wa-status { color: #8696a0; font-size: 11px; margin-top: 2px; }
+  .chat { flex: 1; padding: 18px 14px 14px; display: flex; flex-direction: column; gap: 12px; background-image: radial-gradient(rgba(255,255,255,0.045) 1px, transparent 1px); background-size: 18px 18px; }
+  .date { align-self: center; padding: 5px 10px; border-radius: 7px; background: #182229; color: #8696a0; font-size: 11px; }
+  .bubble { border-radius: 14px; padding: 6px 7px 5px; position: relative; box-shadow: 0 2px 2px rgba(0,0,0,0.18); }
+  .out { align-self: flex-end; background: #005c4b; border-top-left-radius: 4px; }
+  .in { align-self: flex-start; background: #202c33; border-top-right-radius: 4px; }
+  .video { width: 340px; height: 195px; border-radius: 10px; position: relative; overflow: hidden; background: radial-gradient(circle at 50% 42%, rgba(255,255,255,0.24) 0 6%, transparent 7%), linear-gradient(140deg, #164e63 0%, #0e7490 38%, #334155 100%); }
+  .video::before { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 22% 30%, rgba(255,255,255,0.16), transparent 24%), radial-gradient(circle at 74% 68%, rgba(250,204,21,0.18), transparent 28%); }
+  .play { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); width: 58px; height: 58px; border-radius: 50%; background: rgba(0,0,0,0.48); border: 1px solid rgba(255,255,255,0.42); display: grid; place-items: center; }
+  .play::after { content: ""; margin-left: 5px; border-left: 16px solid #fff; border-top: 10px solid transparent; border-bottom: 10px solid transparent; }
+  .duration { position: absolute; left: 9px; bottom: 9px; padding: 2px 7px; border-radius: 5px; background: rgba(0,0,0,0.55); font-size: 11px; color: #fff; }
+  .caption { margin: 8px 5px 1px; text-align: right; font-size: 20px; font-weight: 800; color: #d9fdd3; direction: ltr; }
+  .meta { display: flex; justify-content: flex-end; align-items: center; gap: 5px; color: #9fb3bd; font-size: 10px; margin-top: 2px; }
+  .ticks { color: #53bdeb; letter-spacing: -2px; font-size: 13px; }
+  .sticker-bubble { width: 240px; padding: 6px; }
+  .sticker-art { width: 100%; height: 205px; border-radius: 11px; position: relative; overflow: hidden; background: radial-gradient(circle at 50% 40%, rgba(94,234,212,0.34), transparent 35%), linear-gradient(145deg, #134e4a, #0f766e 48%, #1e293b); display: grid; place-items: center; font-size: 92px; }
+  .sticker-art::after { content: ""; position: absolute; inset: 0; background-image: radial-gradient(rgba(255,255,255,0.10) 1px, transparent 1px); background-size: 14px 14px; opacity: 0.55; }
+  .wave { position: absolute; left: 12px; right: 12px; bottom: 12px; height: 40px; display: flex; align-items: center; justify-content: center; gap: 3px; padding: 0 10px; border-radius: 10px; background: rgba(2,6,23,0.58); }
+  .wave span { width: 4px; border-radius: 99px; background: #5eead4; }
+  .sound-tag { position: absolute; top: 10px; left: 10px; padding: 5px 9px; border-radius: 999px; background: rgba(37,211,102,0.92); color: #052e16; font-size: 11px; font-weight: 900; }
+  .sticker-meta { display: flex; justify-content: flex-end; gap: 4px; color: #9fb3bd; font-size: 10px; padding: 5px 2px 1px; direction: ltr; }
+  .composer { height: 60px; display: flex; align-items: center; gap: 10px; padding: 0 13px; background: #202c33; }
+  .composer .field { flex: 1; height: 38px; border-radius: 999px; background: #2a3942; display: flex; align-items: center; padding: 0 15px; color: #8696a0; font-size: 12px; }
+  .composer .mic { width: 42px; height: 42px; border-radius: 50%; background: #00a884; display: grid; place-items: center; font-size: 18px; color: #052e16; }
+  .notes { flex: 1; display: flex; flex-direction: column; gap: 15px; }
+  .note { display: flex; gap: 14px; align-items: flex-start; padding: 15px 16px; border-radius: 17px; background: rgba(15,23,42,0.72); border: 1px solid rgba(148,163,184,0.16); }
+  .num { flex: 0 0 34px; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; background: rgba(37,211,102,0.14); color: #5eead4; font-size: 14px; font-weight: 900; }
+  .note h3 { margin: 0; font-size: 17px; color: #f8fafc; }
+  .note p { margin: 5px 0 0; color: #93a4b8; font-size: 13px; line-height: 1.6; }
+  .note code { direction: ltr; display: inline-block; font-family: Consolas, monospace; color: #a7f3d0; background: rgba(37,211,102,0.10); border: 1px solid rgba(37,211,102,0.18); padding: 1px 6px; border-radius: 5px; font-size: 12px; }
+  .result { margin-top: 3px; padding: 18px; border-radius: 18px; background: linear-gradient(145deg, rgba(6,78,59,0.55), rgba(15,23,42,0.72)); border: 1px solid rgba(37,211,102,0.34); }
+  .result .line { display: flex; align-items: center; gap: 9px; color: #bbf7d0; font-size: 14px; font-weight: 800; }
+  .result .check { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: #25d366; color: #052e16; font-size: 14px; font-weight: 900; }
+  .result .sub { margin-top: 8px; color: #93a4b8; font-size: 12px; line-height: 1.6; }
+  .footer { position: absolute; left: 54px; right: 54px; bottom: 20px; z-index: 2; display: flex; justify-content: space-between; color: #53657b; font-size: 11px; letter-spacing: 0.4px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="grid"></div>
+  <div class="top">
+    <div>
+      <div class="kicker">Example 01 · Video → Sound sticker</div>
+      <h1>من فيديو إلى <span>ملصق صوتي واحد</span></h1>
+    </div>
+    <div class="pill">#audio · embedded sound</div>
+  </div>
+
+  <div class="content">
+    <div class="phone-wrap">
+      <div class="glow"></div>
+      <div class="phone">
+        <div class="screen">
+          <div class="wa-header">
+            <div class="avatar">S</div>
+            <div>
+              <div class="wa-name">Sticker Bot</div>
+              <div class="wa-status">متصل الآن</div>
+            </div>
+          </div>
+          <div class="chat">
+            <div class="date">اليوم</div>
+            <div class="bubble out">
+              <div class="video"><div class="play"></div><div class="duration">0:19</div></div>
+              <div class="caption">#audio</div>
+              <div class="meta"><span>4:02 ص</span><span class="ticks">✓✓</span></div>
+            </div>
+            <div class="bubble in sticker-bubble">
+              <div class="sticker-art">
+                🎬
+                <div class="sound-tag">🔊 صوت</div>
+                <div class="wave">
+                  <span style="height:9px"></span><span style="height:20px"></span><span style="height:32px"></span>
+                  <span style="height:16px"></span><span style="height:27px"></span><span style="height:38px"></span>
+                  <span style="height:22px"></span><span style="height:11px"></span><span style="height:25px"></span>
+                  <span style="height:34px"></span><span style="height:18px"></span><span style="height:9px"></span>
+                </div>
+              </div>
+              <div class="sticker-meta"><span>0:03</span><span>4:03 ص</span></div>
+            </div>
+          </div>
+          <div class="composer"><div class="field">مراسلة</div><div class="mic">🎤</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="notes">
+      <div class="note">
+        <div class="num">1</div>
+        <div><h3>أرسل الفيديو</h3><p>فيديو عادي مع صوت. البوت يستخرج الصوت تلقائيًا ويحوّل الإطار إلى ملصق متحرك.</p></div>
+      </div>
+      <div class="note">
+        <div class="num">2</div>
+        <div><h3>ردّ بالأمر</h3><p>اكتب <code>#audio</code> أو <code>sound</code> في ردّ على الفيديو. يمكن أيضًا إرسال الأمر كتعليق على الوسائط.</p></div>
+      </div>
+      <div class="note">
+        <div class="num">3</div>
+        <div><h3>استلم النتيجة</h3><p>ملصق صوتي واحد بصوت مدمج عند توفر الجسر التجريبي، أو بديل آمن من ملصق + فويس منفصل عند الفشل.</p></div>
+      </div>
+      <div class="result">
+        <div class="line"><span class="check">✓</span> الناتج: ملصق واحد + صوت</div>
+        <div class="sub">لا حاجة لإرسال رسالة إضافية. الحصة تُستهلك مرة واحدة فقط بعد نجاح الإرسال.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer"><span>whatsapp-sticker-bot · demo</span><span>واجهة توضيحية — ليست لقطة شاشة حقيقية</span></div>
+</div>
+</body>
+</html>

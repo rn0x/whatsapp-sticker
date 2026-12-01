@@ -1,0 +1,52 @@
+import { replyText, messageIdOf } from './helpers.mjs';
+import { hasConvertibleMedia, isAudioMedia } from '../whatsapp/triggers.mjs';
+
+export async function stickerCommand(ctx) {
+  const current = ctx.message;
+  const quoted = ctx.quotedMessage;
+
+  let target = null;
+  if (hasConvertibleMedia(current)) target = current;
+  else if (quoted && hasConvertibleMedia(quoted)) target = quoted;
+
+  if (!target) {
+    replyText(
+      ctx,
+      [
+        'أرسل صورة أو فيديو أو GIF أو WebP أو ملصقًا صوتيًا، أو ردّ على واحدة منها، مع الأمر #sticker.',
+        'للحصول على الصوت من فيديو أو رسالة صوتية استخدم #audio.',
+        '',
+        'Example: reply to a photo with #sticker',
+      ].join('\n'),
+      { suffix: 'sticker-usage' },
+    );
+    return { handled: true, queued: false };
+  }
+
+  const requestId = messageIdOf(current);
+  const targetId = messageIdOf(target);
+  const kind = isAudioMedia(target) ? 'audio' : 'visual';
+  const { job, created } = ctx.queue.enqueue({
+    idempotencyKey: `ingest:${ctx.chatWaId}:${ctx.userWaId}:${requestId}`,
+    chatWaId: ctx.chatWaId,
+    userWaId: ctx.userWaId,
+    type: 'ingest',
+    priority: 0,
+    payload: {
+      sourceMessageId: targetId,
+      requestMessageId: requestId,
+      kind,
+      automatic: false,
+      skipRateLimit: true,
+      chatWaId: ctx.chatWaId,
+      userWaId: ctx.userWaId,
+      quotedMessageId: requestId,
+    },
+  });
+
+  ctx.logger.debug(
+    { job_id: job.id, type: kind, created, media_source: targetId ? 'message' : 'unknown' },
+    'sticker request accepted',
+  );
+  return { handled: true, queued: true, jobId: job.id };
+}

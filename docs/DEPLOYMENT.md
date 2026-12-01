@@ -1,0 +1,312 @@
+# Deployment
+
+## 1. Requirements
+
+| Component | Requirement |
+|---|---|
+| Node.js | **24 LTS recommended**, minimum 22 (`engines.node >= 22`) |
+| npm | Bundled with Node |
+| Chromium/Chrome | Puppeteer downloads Chrome during `npm ci`; system Chromium is supported via `PUPPETEER_EXECUTABLE_PATH` |
+| ffmpeg | Bundled by `ffmpeg-static`; no system ffmpeg required |
+| sharp | Prebuilt libvips binaries; no ImageMagick required |
+| OS | Linux (recommended), Windows, or macOS |
+| Disk | At least 1 GB free; media cache is capped by `CACHE_MAX_BYTES` |
+| RAM | 1 GB minimum, 2 GB recommended (Chromium + media processing) |
+
+Only **one process per WhatsApp account**. Do not run multiple replicas,
+containers or PM2 cluster workers against the same `AUTH_DATA_PATH`.
+
+## 2. Local installation
+
+```bash
+npm ci
+cp .env.example .env          # Windows: copy .env.example .env
+# edit .env - set ADMIN_NUMBERS, quota, modes, etc.
+npm test
+npm start
+```
+
+`npm start` creates directories, runs migrations automatically and prints a QR
+code. Scan it from **WhatsApp → Linked devices → Link a device**. The session is
+stored in `.wwebjs_auth/`; keep that directory to avoid re-scanning.
+
+Useful scripts:
+
+```bash
+npm run migrate   # apply migrations only, then exit
+npm test          # node:test acceptance suite
+npm run dev       # node --watch
+npm run audit   # production dependency audit (may exit non-zero; see README)
+```
+
+### Pairing code instead of QR
+
+Set in `.env`:
+
+```dotenv
+PAIRING_NUMBER=9665XXXXXXXX
+```
+
+The bot calls `requestPairingCode` and prints an 8-character code. Enter it in
+**WhatsApp → Linked devices → Link with phone number**.
+
+### First-run checklist
+
+1. `ADMIN_NUMBERS` contains your number with country code, digits only.
+2. `DEFAULT_GROUP_MODE` is `COMMAND_ONLY` unless you want automatic conversion.
+3. `DEFAULT_DAILY_QUOTA` and rate limits match your expected traffic.
+4. `ENABLE_HTTP` is true if you use Docker health checks or monitoring.
+5. `data/` and `.wwebjs_auth/` are on persistent storage.
+6. Send a test image in DM, then a group with `#mode auto` (as group admin).
+
+## 3. Docker
+
+The included `Dockerfile` is a two-stage build:
+
+- **deps**: `npm ci --omit=dev` with `PUPPETEER_SKIP_DOWNLOAD=true`.
+- **runtime**: Node 24 slim + Debian `chromium`, emoji/liberation fonts and
+  `tini`; runs as the unprivileged `node` user.
+
+### Compose (recommended)
+
+```bash
+cp .env.example .env
+# edit .env
+docker compose build
+docker compose up -d
+docker compose logs -f sticker-bot
+```
+
+Scan the QR code from the logs, or configure `PAIRING_NUMBER` first.
+
+Volumes:
+
+- `sticker-data` → `/app/data` (SQLite, media cache, temp files)
+- `sticker-auth` → `/app/.wwebjs_auth` (WhatsApp session)
+
+Back up both volumes. To reset the session, stop the bot, remove only the auth
+volume, and start again:
+
+```bash
+docker compose down
+docker volume rm sticker_sticker-auth
+docker compose up -d
+```
+
+(The exact volume name is `<project>_sticker-auth`; check
+`docker volume ls`.)
+
+### Docker run without Compose
+
+```bash
+docker build -t whatsapp-sticker-bot:1.0.0 .
+docker run -d \
+  --name sticker-bot \
+  --restart unless-stopped \
+  --env-file .env \
+  -e NODE_ENV=production \
+  -e PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium \
+  -e CHROME_NO_SANDBOX=true \
+  -e DATA_DIR=/app/data \
+  -e AUTH_DATA_PATH=/app/.wwebjs_auth \
+  -v sticker-data:/app/data \
+  -v sticker-auth:/app/.wwebjs_auth \
+  --shm-size=1g \
+  -p 3000:3000 \
+  whatsapp-sticker-bot:1.0.0
+```
+
+Container notes:
+
+- `CHROME_NO_SANDBOX=true` is required in most containers. Prefer a non-root
+  user over disabling the sandbox when possible.
+- Keep `shm_size` at 1 GB to avoid Chromium crashes.
+- `stop_grace_period` (Compose) is 45s, longer than `SHUTDOWN_DEADLINE_MS`, so
+  in-flight work can be released cleanly.
+- Do not scale this service. `deploy.replicas > 1` is unsupported.
+
+## 4. systemd (Linux VM/bare metal)
+
+Create a dedicated user and copy the project to `/opt/sticker-bot`:
+
+```bash
+sudo useradd --system --create-home --shell /usr/sbin/nologin sticker
+sudo mkdir -p /opt/sticker-bot
+sudo chown -R sticker:sticker /opt/sticker-bot
+```
+
+Install dependencies as that user:
+
+```bash
+sudo -u sticker bash -c 'cd /opt/sticker-bot && npm ci --omit=dev'
+sudo -u sticker cp /opt/sticker-bot/.env.example /opt/sticker-bot/.env
+sudo -u sticker nano /opt/sticker-bot/.env
+```
+
+`/etc/systemd/system/sticker-bot.service`:
+
+```ini
+[Unit]
+Description=WhatsApp Sticker Bot
+Documentation=file:///opt/sticker-bot/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=sticker
+Group=sticker
+WorkingDirectory=/opt/sticker-bot
+Environment=NODE_ENV=production
+EnvironmentFile=/opt/sticker-bot/.env
+ExecStart=/usr/bin/node /opt/sticker-bot/src/index.mjs
+Restart=always
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=60
+LimitNOFILE=65535
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/opt/sticker-bot/data /opt/sticker-bot/.wwebjs_auth
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now sticker-bot
+sudo journalctl -u sticker-bot -f
+```
+
+If you use system Chromium, install it and set
+`PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium`. If you let Puppeteer download
+Chrome, make sure the service user's cache directory is writable
+(`~/.cache/puppeteer`).
+
+## 5. PM2
+
+```bash
+npm install -g pm2
+```
+
+`ecosystem.config.cjs` in the project root:
+
+```js
+module.exports = {
+  apps: [
+    {
+      name: 'sticker-bot',
+      script: 'src/index.mjs',
+      cwd: __dirname,
+      instances: 1,
+      exec_mode: 'fork',
+      autorestart: true,
+      max_restarts: 20,
+      restart_delay: 5000,
+      kill_timeout: 45000,
+      time: true,
+      env: { NODE_ENV: 'production' },
+    },
+  ],
+};
+```
+
+```bash
+pm2 start ecosystem.config.cjs
+pm2 save
+pm2 startup
+pm2 logs sticker-bot
+```
+
+**Never** use `instances: 'max'` or cluster mode: it would create multiple
+WhatsApp clients and duplicate job workers.
+
+## 6. Reverse proxy and monitoring
+
+- `/healthz` is a liveness probe and is cheap.
+- `/readyz` returns 503 until SQLite is writable **and** WhatsApp is connected.
+  Use it for container readiness, but allow a long `start_period` (first login
+  can take minutes).
+- `/metrics` is Prometheus text format.
+
+The server has no authentication. Bind it to `127.0.0.1`:
+
+```dotenv
+HTTP_HOST=127.0.0.1
+```
+
+or restrict the port with a firewall/reverse proxy. Example nginx location:
+
+```nginx
+location /sticker/ {
+    proxy_pass http://127.0.0.1:3000/;
+    allow 10.0.0.0/8;
+    deny all;
+}
+```
+
+Suggested alerts:
+
+- `sticker_bot_ready == 0` for more than 10 minutes
+- `sticker_bot_jobs{state="dead"} > 0`
+- `sticker_bot_jobs{state="queued"}` growing for more than 30 minutes
+- `sticker_bot_dead_total` increasing
+
+## 7. Upgrades
+
+1. Read the release notes and back up `data/` and `.wwebjs_auth/`.
+2. Stop the bot gracefully (`systemctl stop`, `pm2 stop`, or
+   `docker compose down`).
+3. Update `package.json` pins **exactly** (no `^`).
+4. Run:
+
+   ```bash
+   npm ci
+   npm test
+   npm run migrate
+   ```
+
+5. Start the bot and check `/readyz` and logs.
+6. If the upgrade fails, restore the previous `package-lock.json` and database
+   backup, then `npm ci`.
+
+Never upgrade `whatsapp-web.js` without re-checking audio-sticker capability and
+manually testing media sends; it tracks WhatsApp Web internals.
+
+## 8. Scaling and multiple accounts
+
+- Vertical scaling is fine: increase `WORKER_CONCURRENCY` (bounded by CPU/RAM)
+  and keep `MAX_INFLIGHT_PER_USER` small.
+- For a second WhatsApp account, use a **separate copy** with its own
+  `DATA_DIR`, `AUTH_DATA_PATH`, `CLIENT_ID`, `HTTP_PORT` and process/container.
+- Sharing one SQLite database between processes is unsupported for this bot
+  because each process has its own scheduler and WhatsApp client.
+- SQLite handles the load easily at the intended scale (tens of jobs/minute).
+
+## 9. Operational checklist
+
+- [ ] `.env` permissions restricted (`chmod 600`) and excluded from git.
+- [ ] Persistent volumes for `data/` and `.wwebjs_auth/`.
+- [ ] Graceful stop timeout ≥ 45s.
+- [ ] Health checks configured with a generous startup period.
+- [ ] Log rotation enabled (Docker json-file limits are preset; PM2/systemd use
+      journald or pm2-logrotate).
+- [ ] Disk usage and media cache size monitored.
+- [ ] `ADMIN_NUMBERS` receives dead-letter alerts.
+- [ ] Backups tested by restoring into a temporary directory.
+
+## 10. Landing page (GitHub Pages)
+
+The `site/` directory is a dependency-free static site. It is deployed by
+`.github/workflows/pages.yml` when `site/` changes on `main`.
+
+1. Push the repository to GitHub.
+2. Open **Settings → Pages** and set **Source** to **GitHub Actions**.
+3. Run **Actions → Deploy landing page → Run workflow** (or push to `main`).
+4. Open `https://<owner>.github.io/whatsapp-sticker/`.
+
+If the repository name or owner changes, update the canonical URL, Open Graph
+image URLs and `site/sitemap.xml`. The public bot number and group invite link
+are in `site/index.html` and `README.md`; update both when they change.

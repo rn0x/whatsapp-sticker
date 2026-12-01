@@ -1,0 +1,26 @@
+{
+  "name": "WhatsApp Sticker Bot — بوت واتساب للملصقات",
+  "short_name": "Sticker Bot",
+  "description": "بوت واتساب عربي لتحويل الصور والفيديو والرسائل الصوتية إلى ملصقات واتساب.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#07111f",
+  "theme_color": "#07111f",
+  "icons": [
+    {
+      "src": "assets/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

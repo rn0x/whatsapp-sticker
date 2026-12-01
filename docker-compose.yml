@@ -1,0 +1,60 @@
+services:
+  sticker-bot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: whatsapp-sticker-bot:1.0.0
+    container_name: sticker-bot
+    restart: unless-stopped
+
+    # Copy .env.example to .env before starting. The file supplies bot settings
+    # such as ADMIN_NUMBERS, quotas and feature flags.
+    env_file:
+      - .env
+
+    environment:
+      NODE_ENV: production
+      DATA_DIR: /app/data
+      AUTH_DATA_PATH: /app/.wwebjs_auth
+      PUPPETEER_EXECUTABLE_PATH: /usr/bin/chromium
+      CHROME_NO_SANDBOX: "true"
+      ENABLE_HTTP: "true"
+      HTTP_HOST: 0.0.0.0
+      HTTP_PORT: "3000"
+
+    ports:
+      - "3000:3000"
+
+    volumes:
+      # SQLite database, media cache and temporary files.
+      - sticker-data:/app/data
+      # WhatsApp LocalAuth session - keep this to avoid re-scanning the QR code.
+      - sticker-auth:/app/.wwebjs_auth
+
+    # Chromium needs a large /dev/shm in containers.
+    shm_size: "1gb"
+
+    stop_grace_period: 45s
+
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 180s
+      retries: 3
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  sticker-data:
+  sticker-auth:
