@@ -17,6 +17,9 @@ All notable changes to this project are documented here.
   sends no partial sticker or voice note; there is no two-message fallback.
 - `#audio` / `sound` on videos, voice notes and media documents (including
   video/audio files sent as WhatsApp documents).
+- Sound-sticker sends are confirmed via WhatsApp `ack`; fractional audio
+  durations are rounded to an integer and video covers are static to avoid
+  silent rejection.
 - Group welcome on `group_join` and first-message fallback.
 - `/healthz`, `/readyz`, `/metrics`, structured pino logs.
 - Docker Compose, systemd/PM2 deployment notes and full documentation.

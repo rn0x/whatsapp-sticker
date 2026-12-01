@@ -30,6 +30,13 @@ This is the most important caveat in the project.
   output is sent, so the user never receives a duplicate or a mismatched pair.
 - A single send failure does not permanently disable the bridge; it is probed
   again after a reconnect and on the next `#audio` request.
+- The `stickerAudio.duration` field is an integer number of seconds. The bot
+  rounds the extracted duration before upload; a fractional value (for example
+  `9.4` from a 9.38 s video) can make WhatsApp accept the local message but
+  never deliver it (`ack` stays `0`). Video sound stickers also use a static
+  512×512 cover to stay well below the media limit.
+- Success is only reported after the outgoing message reaches `ack >= 1` and
+  still has its `stickerAudio` metadata. An uncertain send is not retried.
 
 Audio constraints: ≤ 10 s, ≤ 1 MB, Opus/OGG output. ffmpeg can extract the
 audio track from common containers/codecs (MP3, WAV, AAC/MP4, OGG, WebM).
