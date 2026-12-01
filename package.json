@@ -33,7 +33,7 @@
   "scripts": {
     "start": "node src/index.mjs",
     "dev": "node --watch src/index.mjs",
-    "test": "node --test --test-concurrency=1 test/",
+    "test": "node --test --test-concurrency=1 \"test/*.test.mjs\"",
     "audit": "npm audit --omit=dev",
     "migrate": "node src/db/migrate.mjs"
   },
