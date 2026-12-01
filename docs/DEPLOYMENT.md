@@ -185,7 +185,62 @@ If you use system Chromium, install it and set
 Chrome, make sure the service user's cache directory is writable
 (`~/.cache/puppeteer`).
 
-## 5. PM2
+## 5. Windows autostart (Task Scheduler)
+
+The bot can start hidden at user logon through a per-user scheduled task. It
+needs no administrator rights and no stored password, and it keeps exactly one
+instance per WhatsApp account.
+
+```powershell
+# From a normal PowerShell window in the project root.
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\windows\install-startup.ps1
+Start-ScheduledTask -TaskName 'WhatsApp Sticker Bot'
+```
+
+Check the task, process, readiness and log:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\windows\status-startup.ps1
+Get-Content logs\sticker-bot.log -Tail 20
+```
+
+The task:
+
+- starts 30 seconds after logon (`-DelaySeconds` changes this);
+- runs `node src/index.mjs` through `wscript.exe` with no console window;
+- redirects output to `logs\sticker-bot.log` and rotates it at about 10 MB;
+- restarts the bot up to 3 times, one minute apart, if it exits with an error;
+- refuses to start a second instance while the task is running.
+
+> Do not run `npm start` while the scheduled task is active: two clients on
+> the same WhatsApp session conflict. Use `Start-ScheduledTask` to start and
+> `scripts\windows\stop-startup.ps1` to stop.
+
+`Stop-ScheduledTask` alone only terminates the `wscript` wrapper. The stop
+script also kills the bot process tree (Node and Chromium) using the PID from
+`/healthz`:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\windows\stop-startup.ps1
+```
+
+Remove the task (data, session and logs are kept):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\windows\uninstall-startup.ps1
+```
+
+Windows caveats:
+
+- Only one process per WhatsApp account. Never create two tasks or run a manual
+  copy alongside the scheduled task.
+- Keep `data\` and `.wwebjs_auth\` out of OneDrive sync, or exclude them. Live
+  SQLite files must not be synchronized while the bot is writing.
+- The task runs only while the user is logged on. For boot-time operation
+  without a session, wrap the bot as a Windows service (for example NSSM) or
+  use Docker.
+
+## 6. PM2
 
 ```bash
 npm install -g pm2
@@ -223,7 +278,7 @@ pm2 logs sticker-bot
 **Never** use `instances: 'max'` or cluster mode: it would create multiple
 WhatsApp clients and duplicate job workers.
 
-## 6. Reverse proxy and monitoring
+## 7. Reverse proxy and monitoring
 
 - `/healthz` is a liveness probe and is cheap.
 - `/readyz` returns 503 until SQLite is writable **and** WhatsApp is connected.
@@ -254,7 +309,7 @@ Suggested alerts:
 - `sticker_bot_jobs{state="queued"}` growing for more than 30 minutes
 - `sticker_bot_dead_total` increasing
 
-## 7. Upgrades
+## 8. Upgrades
 
 1. Read the release notes and back up `data/` and `.wwebjs_auth/`.
 2. Stop the bot gracefully (`systemctl stop`, `pm2 stop`, or
@@ -275,7 +330,7 @@ Suggested alerts:
 Never upgrade `whatsapp-web.js` without re-checking audio-sticker capability and
 manually testing media sends; it tracks WhatsApp Web internals.
 
-## 8. Scaling and multiple accounts
+## 9. Scaling and multiple accounts
 
 - Vertical scaling is fine: increase `WORKER_CONCURRENCY` (bounded by CPU/RAM)
   and keep `MAX_INFLIGHT_PER_USER` small.
@@ -285,7 +340,7 @@ manually testing media sends; it tracks WhatsApp Web internals.
   because each process has its own scheduler and WhatsApp client.
 - SQLite handles the load easily at the intended scale (tens of jobs/minute).
 
-## 9. Operational checklist
+## 10. Operational checklist
 
 - [ ] `.env` permissions restricted (`chmod 600`) and excluded from git.
 - [ ] Persistent volumes for `data/` and `.wwebjs_auth/`.
@@ -297,7 +352,7 @@ manually testing media sends; it tracks WhatsApp Web internals.
 - [ ] `ADMIN_NUMBERS` receives dead-letter alerts.
 - [ ] Backups tested by restoring into a temporary directory.
 
-## 10. Landing page (GitHub Pages)
+## 11. Landing page (GitHub Pages)
 
 The `site/` directory is a dependency-free static site. It is deployed by
 `.github/workflows/pages.yml` when `site/` changes on `main`.
