@@ -124,6 +124,12 @@ export async function nsfwCommand(ctx) {
         original = {};
       }
       const caption = reviewAlertText({ review, payload: original, config: ctx.config });
+      const fallbackText = reviewAlertText({
+        review,
+        payload: original,
+        config: ctx.config,
+        previewAvailable: false,
+      });
       ctx.queue.enqueue({
         idempotencyKey: `nsfw-preview-manual:${review.id}:${messageIdOf(ctx.message)}`,
         chatWaId: ctx.chatWaId,
@@ -137,7 +143,7 @@ export async function nsfwCommand(ctx) {
           sourceSha256: review.source_sha256,
           sourceMime: review.source_mime,
           caption,
-          fallbackText: caption,
+          fallbackText,
           chatWaId: ctx.chatWaId,
           userWaId: ctx.userWaId,
         },

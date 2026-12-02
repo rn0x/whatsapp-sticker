@@ -7,7 +7,7 @@ function chatType(chatWaId) {
   return String(chatWaId ?? '').endsWith('@g.us') ? 'مجموعة' : 'خاصة';
 }
 
-export function reviewAlertText({ review, payload, config }) {
+export function reviewAlertText({ review, payload, config, previewAvailable = true }) {
   const score = (Number(review.score) * 100).toFixed(1);
   const member = payload?.memberName ? `${payload.memberName} (${review.user_wa_id})` : review.user_wa_id;
   return [
@@ -19,7 +19,9 @@ export function reviewAlertText({ review, payload, config }) {
     `الإطارات المفحوصة: ${review.frames}`,
     `المرسل: ${member}`,
     `المحادثة: ${chatType(review.chat_wa_id)} (${review.chat_wa_id})`,
-    'أُرفق المحتوى الأصلي للمعاينة فقط، ولن يُنشأ الملصق حتى تقرر.',
+    previewAvailable
+      ? 'أُرفق المحتوى الأصلي للمعاينة فقط، ولن يُنشأ الملصق حتى تقرر.'
+      : 'تعذّر إرفاق المعاينة الأصلية، ولن يُنشأ الملصق حتى تقرر. يمكنك الموافقة أو الرفض من المعرف أدناه.',
     '',
     `للموافقة: #nsfw approve ${review.short_id}`,
     `للرفض: #nsfw reject ${review.short_id}`,
@@ -36,7 +38,8 @@ export function notifyAdminsOfReview({ repos, queue, config, logger, review, pay
   }
 
   let sent = 0;
-  const text = reviewAlertText({ review, payload, config });
+  const caption = reviewAlertText({ review, payload, config });
+  const fallbackText = reviewAlertText({ review, payload, config, previewAvailable: false });
   for (const number of config.adminNumbers) {
     const waId = `${number}@c.us`;
     try {
@@ -57,8 +60,8 @@ export function notifyAdminsOfReview({ repos, queue, config, logger, review, pay
           nsfwReviewId: review.id,
           sourceSha256: review.source_sha256,
           sourceMime: review.source_mime,
-          caption: text,
-          fallbackText: text,
+          caption,
+          fallbackText,
           chatWaId: waId,
           userWaId: waId,
         },

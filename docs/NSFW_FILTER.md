@@ -100,8 +100,8 @@ with the review details as the caption:
 
 The image or video is attached to that DM so the admin can judge the content
 before approving or rejecting it. If WhatsApp cannot send the media (for example
-because the format is unsupported or the file is too large), the bot queues the
-same text without the attachment as a fallback.
+because the format is unsupported or the file is too large), the bot queues a
+text-only fallback that says the preview could not be attached.
 
 Commands (DM only, global admin only):
 

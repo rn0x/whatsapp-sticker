@@ -246,7 +246,8 @@ test('a blocked sticker is held, pinned, and approved exactly once', { timeout: 
     assert.equal(alerts.length, 1);
     assert.match(alerts[0].payload.caption, /#nsfw approve/);
     assert.match(alerts[0].payload.caption, new RegExp(review.short_id));
-    assert.equal(alerts[0].payload.fallbackText, alerts[0].payload.caption);
+    assert.match(alerts[0].payload.caption, /أُرفق المحتوى الأصلي/);
+    assert.match(alerts[0].payload.fallbackText, /تعذّر إرفاق المعاينة/);
     assert.equal(alerts[0].payload.sourceSha256, review.source_sha256);
     assert.equal(alerts[0].payload.adminAlert, true);
 

@@ -225,7 +225,7 @@ When a source is blocked, the requester receives:
 The admin alert attaches the held image or video itself, with the review id and
 ready-to-copy approve/reject commands as its caption, so the admin can see what
 they are deciding on. If WhatsApp cannot send the preview, the bot falls back to
-a text-only alert with the same details.
+a text-only alert that says the preview could not be attached.
 
 ## Modes and implicit behaviour
 
