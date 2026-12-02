@@ -72,6 +72,41 @@ test('admin matching uses a phone hint on the message before a lookup', async ()
   assert.equal(calls, 0);
 });
 
+test('admin matching does not trust a recipient phone hint over the LID directory', async () => {
+  const calls = [];
+  const resolver = createAdminResolver({
+    service: { getClient: () => resolvableClient(calls) },
+    config: adminConfig(),
+    logger: silentLogger(),
+  });
+
+  const phone = await resolver.resolvePhone(ADMIN_LID, {
+    _data: {
+      from: ADMIN_LID,
+      to: '966569697241@c.us',
+      senderPn: '966569697241@c.us',
+    },
+  });
+  assert.equal(phone, ADMIN_PHONE);
+  assert.equal(resolver.isAdminNumber(phone), true);
+  assert.deepEqual(calls[0], [`${ADMIN_PHONE}@c.us`]);
+});
+
+test('admin matching falls back to the LID directory when a hint is not the admin', async () => {
+  const calls = [];
+  const resolver = createAdminResolver({
+    service: { getClient: () => resolvableClient(calls) },
+    config: adminConfig(),
+    logger: silentLogger(),
+  });
+
+  const phone = await resolver.resolvePhone(ADMIN_LID, {
+    _data: { senderPn: '966500000000@c.us' },
+  });
+  assert.equal(phone, ADMIN_PHONE);
+  assert.equal(resolver.isAdminNumber(phone), true);
+});
+
 test('admin matching maps a WhatsApp LID to the configured phone and caches it', async () => {
   const calls = [];
   const resolver = createAdminResolver({
@@ -158,7 +193,7 @@ test('a global admin is recognised when WhatsApp sends a LID instead of a phone 
       'the admin command must run',
     );
     assert.ok(
-      texts.every((text) => !text.includes('هذا الأمر متاح لمشرف البوت العام فقط')),
+      texts.every((text) => !text.includes('هذا الأمر متاح لمدير البوت فقط')),
       'the permission error must not be sent',
     );
   } finally {

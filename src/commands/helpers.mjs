@@ -33,7 +33,7 @@ export function requireGroupAdmin(ctx) {
 export function requireGlobalAdmin(ctx) {
   if (!ctx.isGlobalAdmin) {
     throw new PermissionError('Global admin rights required', {
-      userMessage: 'هذا الأمر متاح لمشرف البوت العام فقط.',
+      userMessage: 'هذا الأمر متاح لمدير البوت فقط.',
     });
   }
 }

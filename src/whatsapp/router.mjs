@@ -17,6 +17,13 @@ function messageKey(message) {
   return message?.id?._serialized ?? `${message?.timestamp ?? Date.now()}`;
 }
 
+function maskNumber(value) {
+  const digits = normalizeNumber(value);
+  if (!digits) return null;
+  if (digits.length <= 4) return '*'.repeat(digits.length);
+  return `${digits.slice(0, 3)}***${digits.slice(-4)}`;
+}
+
 export function createRouter({ service, repos, queue, sender, config, logger }) {
   const adminResolver = createAdminResolver({ service, config, logger });
 
@@ -50,12 +57,24 @@ export function createRouter({ service, repos, queue, sender, config, logger }) 
     const expose = isAppError(error) && error.expose;
     if (!expose) {
       logger.error(
-        { err: error.message, command: ctx.command?.name, chat_id: ctx.chat.id },
+        {
+          err: error.message,
+          command: ctx.command?.name,
+          chat_id: ctx.chat.id,
+          user_wa_id: ctx.userWaId,
+          resolved_number: maskNumber(ctx.resolvedNumber),
+        },
         'command failed',
       );
     } else {
       logger.warn(
-        { err: error.message, command: ctx.command?.name, chat_id: ctx.chat.id },
+        {
+          err: error.message,
+          command: ctx.command?.name,
+          chat_id: ctx.chat.id,
+          user_wa_id: ctx.userWaId,
+          resolved_number: maskNumber(ctx.resolvedNumber),
+        },
         'command rejected',
       );
     }
@@ -272,6 +291,7 @@ export function createRouter({ service, repos, queue, sender, config, logger }) 
         chat,
         chatWaId,
         userWaId,
+        resolvedNumber,
         isGroup,
         isGroupAdmin,
         isGlobalAdmin,

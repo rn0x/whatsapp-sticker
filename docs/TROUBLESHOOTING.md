@@ -383,12 +383,16 @@ design; explicit `#sticker` is not affected.
 - WhatsApp may send direct messages with a LID (`...@lid`) instead of the phone
   number. The bot resolves the LID to the configured phone automatically through
   `getContactLidAndPhone`, using the message's `senderPn` when available, and
-  caches the result.
+  caches the result. Hints that are not in `ADMIN_NUMBERS` (for example the
+  recipient's own phone number) are ignored, and the LID directory is used
+  instead.
 - The first command after startup may take a moment while that lookup runs. If
   the lookup fails, the check fails closed; retry once, then restart the bot.
 - Confirm the resolved command was accepted in the logs: an admin command is
   logged as `command processed`; a rejected one logs
-  `Global admin rights required`.
+  `Global admin rights required` with `user_wa_id` and a masked
+  `resolved_number`. If `resolved_number` is missing or belongs to the bot,
+  recheck `ADMIN_NUMBERS` and the startup line `admin identity directory warmed`.
 
 ### Group admin is not recognised
 

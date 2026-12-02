@@ -51,12 +51,9 @@ function phoneFromMessage(message) {
     if (digits) return digits;
   }
 
-  // Older WhatsApp Web versions expose the PN in from/author/to directly.
-  for (const field of ['from', 'author', 'to']) {
-    const digits = phoneDigits(serializeId(data[field]));
-    if (digits) return digits;
-  }
-
+  // Never read from/author/to here: in a private LID chat `to` is the bot's
+  // own phone number, which used to short-circuit the real LID lookup and
+  // made the configured admin look like a stranger.
   return null;
 }
 
@@ -213,7 +210,10 @@ export function createAdminResolver({ service, config, logger, now = Date.now })
     if (direct) return direct;
 
     const hinted = phoneFromMessage(message);
-    if (hinted) return hinted;
+    // A `senderPn` hint is only useful when it is actually the admin. Other
+    // hints can point at the recipient or a linked account, so fall through to
+    // the LID directory instead of trusting them blindly.
+    if (hinted && adminNumbers.has(hinted)) return hinted;
 
     const cached = cacheGet(userWaId);
     if (cached !== undefined) return cached;
