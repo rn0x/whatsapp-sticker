@@ -29,8 +29,8 @@ deployment before making promises to users.
 - Media is not published or shared with third parties by the bot.
 - The bot does not send analytics to an external service.
 - NSFW screening runs locally. Frames, scores and media are not uploaded to a
-  moderation API. Admin alerts contain ids, MIME, score and frame count, not
-  media or message text.
+  moderation API. Admin alerts contain ids, MIME, score and frame count, plus
+  the held image/video itself so the configured global admin can review it.
 
 ## NSFW screening
 
@@ -41,8 +41,8 @@ during screening. In-memory frame buffers are discarded after inference.
 When a source is held:
 
 - the source stays in the media cache under an extra reference;
-- global admins receive a DM with the review id, requester/chat ids, MIME,
-  score and frame count;
+- global admins receive a DM with the held image or video attached, plus the
+  review id, requester/chat ids, MIME, score and frame count;
 - the review row is retained as history after approval/rejection/expiry;
 - rejecting or expiring the review releases the pin, after which the normal
   `CACHE_TTL_DAYS` / `CACHE_MAX_BYTES` rules apply.

@@ -49,7 +49,7 @@ function fakeService(media) {
 }
 
 function recordingSender() {
-  const calls = { stickers: 0, texts: 0, audio: 0 };
+  const calls = { stickers: 0, texts: 0, audio: 0, previews: 0 };
   return {
     calls,
     async sendSticker() {
@@ -60,6 +60,9 @@ function recordingSender() {
     },
     async sendAudio() {
       calls.audio += 1;
+    },
+    async sendMediaPreview() {
+      calls.previews += 1;
     },
   };
 }
@@ -144,6 +147,13 @@ function textJobsFor(ctx, chatId) {
   return ctx.repos.jobs
     .listByChat(chatId, 50)
     .filter((row) => row.type === 'text')
+    .map((row) => ({ row, payload: JSON.parse(row.payload_json) }));
+}
+
+function jobsOfType(ctx, chatId, type) {
+  return ctx.repos.jobs
+    .listByChat(chatId, 50)
+    .filter((row) => row.type === type)
     .map((row) => ({ row, payload: JSON.parse(row.payload_json) }));
 }
 
@@ -232,10 +242,12 @@ test('a blocked sticker is held, pinned, and approved exactly once', { timeout: 
 
     const adminChat = ctx.repos.chats.getByWaId('15550001111@c.us');
     assert.ok(adminChat, 'the admin chat is created for the alert');
-    const alerts = textJobsFor(ctx, adminChat.id);
+    const alerts = jobsOfType(ctx, adminChat.id, 'nsfw_preview');
     assert.equal(alerts.length, 1);
-    assert.match(alerts[0].payload.text, /#nsfw approve/);
-    assert.match(alerts[0].payload.text, new RegExp(review.short_id));
+    assert.match(alerts[0].payload.caption, /#nsfw approve/);
+    assert.match(alerts[0].payload.caption, new RegExp(review.short_id));
+    assert.equal(alerts[0].payload.fallbackText, alerts[0].payload.caption);
+    assert.equal(alerts[0].payload.sourceSha256, review.source_sha256);
     assert.equal(alerts[0].payload.adminAlert, true);
 
     const approved = await approveReview({
@@ -273,6 +285,30 @@ test('a blocked sticker is held, pinned, and approved exactly once', { timeout: 
     assert.equal(nsfwService.calls.classify, 1, 'approval bypasses the classifier');
     assert.equal(ctx.repos.nsfwReviews.getById(review.id).pin_held, 0);
     assert.equal(ctx.repos.mediaCache.get(review.source_sha256).ref_count, 0);
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('the NSFW alert preview sends the held media with the review caption', { timeout: 60_000 }, async () => {
+  const { ctx, sender, worker, result } = await blockedContext();
+  try {
+    const review = ctx.repos.nsfwReviews.getById(result.reviewId);
+    const adminChat = ctx.repos.chats.getByWaId('15550001111@c.us');
+    const [preview] = jobsOfType(ctx, adminChat.id, 'nsfw_preview');
+    assert.ok(preview, 'a preview job is queued for the admin');
+
+    await worker(ctx.repos.jobs.getById(preview.row.id), {
+      signal: new AbortController().signal,
+    });
+
+    assert.equal(sender.calls.previews, 1, 'the held media is sent as a preview');
+    assert.equal(sender.calls.stickers, 0);
+    assert.equal(
+      ctx.repos.mediaCache.get(review.source_sha256).ref_count,
+      1,
+      'the review pin survives the preview send',
+    );
   } finally {
     await ctx.cleanup();
   }
@@ -422,6 +458,24 @@ test('#nsfw is admin-only, DM-only, and lists pending reviews', { timeout: 60_00
           reply.payload.text.includes('المراجعات المعلقة') &&
           reply.payload.text.includes(result.reviewShortId),
       ),
+    );
+
+    const previewsBefore = jobsOfType(ctx, adminChat.id, 'nsfw_preview').length;
+    await nsfwCommand({
+      ...base,
+      message: { id: { _serialized: 'admin-message-preview' } },
+      command: { name: 'nsfw', args: ['preview', result.reviewShortId] },
+    });
+    const previews = jobsOfType(ctx, adminChat.id, 'nsfw_preview');
+    assert.equal(previews.length, previewsBefore + 1, 'preview enqueues one media job');
+    assert.match(
+      previews[previews.length - 1].payload.caption,
+      new RegExp(result.reviewShortId),
+      'the preview caption includes the review id',
+    );
+    assert.ok(
+      textJobsFor(ctx, adminChat.id).some((reply) => reply.payload.text.includes('تم إرسال معاينة')),
+      'the admin gets a confirmation',
     );
 
     await nsfwCommand({

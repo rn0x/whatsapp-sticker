@@ -90,6 +90,22 @@ export function createJobWorker({
     return { sent: true, kind: 'text' };
   }
 
+  async function handleNsfwPreview(job, payload) {
+    const chat = repos.chats.getById(job.chat_id);
+    if (!chat) throw new TransientError('NSFW preview job references an unknown chat');
+    let sourceAcquired = false;
+    try {
+      const source = await sourceForJob(payload);
+      sourceAcquired = true;
+      await sender.sendMediaPreview(chat.wa_id, source.sourcePath, source.mime, {
+        caption: payload.caption ?? null,
+      });
+      return { sent: true, kind: 'nsfw_preview' };
+    } finally {
+      if (sourceAcquired) repos.mediaCache.release(payload.sourceSha256);
+    }
+  }
+
   function missingSourceError(payload, message) {
     if (isAudioPayload(payload)) {
       return new UnsupportedMediaError(message, {
@@ -712,6 +728,8 @@ export function createJobWorker({
     switch (job.type) {
       case 'text':
         return handleText(job, payload);
+      case 'nsfw_preview':
+        return handleNsfwPreview(job, payload);
       case 'ingest':
         return handleIngest(job, payload, ctx);
       case 'sticker':
@@ -730,7 +748,13 @@ export function createJobWorker({
       const payload = payloadOf(job);
       const userFacing =
         isAppError(error) && error.expose && error.code !== 'RATE_LIMITED';
-      if (userFacing && (!isRetryable(error) || error.code === 'QUOTA_EXCEEDED')) {
+      // Admin alerts are never user-facing. The dead-letter handler sends the
+      // text fallback for a failed NSFW preview instead.
+      if (
+        !payload.adminAlert &&
+        userFacing &&
+        (!isRetryable(error) || error.code === 'QUOTA_EXCEEDED')
+      ) {
         await notifyUser(job, payload, userMessageFor(error), 'user-error');
       }
       throw error;
@@ -764,7 +788,34 @@ export function createDeadLetterHandler({ repos, config, logger, queue }) {
     })();
 
     // Never notify about an admin alert (that would create a notification loop).
-    if (payload.adminAlert) return;
+    // A failed NSFW preview still needs its text fallback, because it may be the
+    // only copy of the review message the admin would receive.
+    if (payload.adminAlert) {
+      if (job.type === 'nsfw_preview' && payload.fallbackText) {
+        try {
+          queue.enqueueText({
+            chatWaId: payload.chatWaId,
+            userWaId: payload.userWaId,
+            text: payload.fallbackText,
+            idempotencyKey: `nsfw-alert-fallback:${payload.nsfwReviewId}:${
+              payload.adminNumber ?? payload.chatWaId
+            }`,
+            priority: 9,
+            extraPayload: { adminAlert: true },
+          });
+          logger.warn(
+            { review: payload.nsfwReviewId, admin: String(payload.adminNumber ?? '').slice(0, 4) + '***' },
+            'NSFW preview failed; queued the text alert fallback',
+          );
+        } catch (fallbackError) {
+          logger.warn(
+            { err: fallbackError.message, review: payload.nsfwReviewId },
+            'failed to queue the NSFW text alert fallback',
+          );
+        }
+      }
+      return;
+    }
 
     // An approved NSFW job keeps its source pinned across retries. Once the job
     // is dead, it will never run again, so release the pin now.

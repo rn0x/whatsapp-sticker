@@ -86,6 +86,52 @@ test('dead audio jobs without a user-facing error still explain what to do', asy
   }
 });
 
+test('a failed NSFW preview queues one text fallback for the admin', async () => {
+  const ctx = await createTestDb({
+    overrides: { ADMIN_NUMBERS: '966500000000' },
+    users: ['actor@c.us'],
+    chats: [['actor-chat@c.us', 'private', 'AUTO']],
+  });
+  try {
+    const onDead = createDeadLetterHandler({
+      repos: ctx.repos,
+      config: ctx.config,
+      logger: silentLogger(),
+      queue: ctx.queue,
+    });
+    const adminWaId = '966500000000@c.us';
+    ctx.repos.users.upsert(adminWaId);
+    const adminChat = ctx.repos.chats.upsert(adminWaId, 'private', 'AUTO');
+    const { job } = ctx.queue.enqueue({
+      idempotencyKey: 'dead-nsfw-preview',
+      chatWaId: adminWaId,
+      userWaId: adminWaId,
+      type: 'nsfw_preview',
+      payload: {
+        adminAlert: true,
+        adminNumber: '966500000000',
+        nsfwReviewId: 'review-1',
+        fallbackText: 'المعرف: abc123\nللموافقة: #nsfw approve abc123',
+        chatWaId: adminWaId,
+        userWaId: adminWaId,
+      },
+    });
+
+    await onDead(job, new Error('preview too large'));
+    await onDead(job, new Error('preview too large'));
+
+    const textJobs = ctx.repos.jobs
+      .listByChat(adminChat.id, 20)
+      .filter((row) => row.type === 'text');
+    assert.equal(textJobs.length, 1, 'only one fallback is queued');
+    const payload = JSON.parse(textJobs[0].payload_json);
+    assert.match(payload.text, /#nsfw approve abc123/);
+    assert.equal(payload.adminAlert, true);
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
 test('dead letters enqueue durable admin alerts without recursive alerts', async () => {
   const ctx = await createTestDb({
     overrides: { ADMIN_NUMBERS: '966500000000' },

@@ -195,6 +195,7 @@ created by the local classifier. See `docs/NSFW_FILTER.md` for the full design.
 
 ```
 #nsfw list
+#nsfw preview 1a2b3c4d
 #nsfw approve 1a2b3c4d
 #nsfw reject 1a2b3c4d
 #nsfw help
@@ -202,6 +203,9 @@ created by the local classifier. See `docs/NSFW_FILTER.md` for the full design.
 
 - `list` shows up to 10 pending reviews: 8-character id, media kind, score, age
   and requester WhatsApp id.
+- `preview <id>` re-sends the held image or video with the review caption. Use it
+  for reviews created before media previews existed, or if the preview message
+  was lost.
 - `approve <id>` re-enqueues the original sticker/audio job with
   `nsfwOverride`, so the classifier is bypassed exactly once. The source pin is
   released when that job succeeds or dead-letters.
@@ -218,8 +222,10 @@ When a source is blocked, the requester receives:
 🛑 تم إيقاف هذا المحتوى للمراجعة، ولن يتم إنشاء الملصق الآن. سيراجعه مشرف البوت.
 ```
 
-The admin alert includes the review id and ready-to-copy approve/reject
-commands. Media and message text are never included in the alert.
+The admin alert attaches the held image or video itself, with the review id and
+ready-to-copy approve/reject commands as its caption, so the admin can see what
+they are deciding on. If WhatsApp cannot send the preview, the bot falls back to
+a text-only alert with the same details.
 
 ## Modes and implicit behaviour
 

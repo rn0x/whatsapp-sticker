@@ -1,10 +1,12 @@
-import { approveReview, rejectReview } from '../nsfw/reviews.mjs';
-import { replyText, requireGlobalAdmin, usage } from './helpers.mjs';
+import { approveReview, rejectReview, reviewAlertText } from '../nsfw/reviews.mjs';
+import { statSafe } from '../util/media-io.mjs';
+import { messageIdOf, replyText, requireGlobalAdmin, usage } from './helpers.mjs';
 
 const HELP = [
   '🛡️ مراجعة المحتوى',
   'الأوامر (في محادثة خاصة مع البوت):',
   '#nsfw list — عرض المراجعات المعلقة',
+  '#nsfw preview <id> — إعادة إرسال معاينة المحتوى',
   '#nsfw approve <id> — الموافقة وإنشاء الملصق',
   '#nsfw reject <id> — رفض المحتوى',
 ].join('\n');
@@ -36,7 +38,7 @@ function resolvePending(ctx, code) {
 function resolutionErrorText(code) {
   switch (code) {
     case 'missing':
-      return usage(['#nsfw approve <id>', '#nsfw reject <id>']);
+      return usage(['#nsfw preview <id>', '#nsfw approve <id>', '#nsfw reject <id>']);
     case 'ambiguous':
       return 'المعرف غير كافٍ. استخدم الأحرف الثمانية كاملة من رسالة التنبيه.';
     case 'not-found':
@@ -83,7 +85,7 @@ export async function nsfwCommand(ctx) {
     return { handled: true };
   }
 
-  if (sub !== 'approve' && sub !== 'reject') {
+  if (sub !== 'approve' && sub !== 'reject' && sub !== 'preview') {
     replyText(ctx, HELP, { suffix: 'nsfw-help-unknown' });
     return { handled: true };
   }
@@ -106,6 +108,46 @@ export async function nsfwCommand(ctx) {
 
   const review = resolved.review;
   try {
+    if (sub === 'preview') {
+      const media = ctx.repos.mediaCache.get(review.source_sha256);
+      const stat = media?.path ? await statSafe(media.path) : null;
+      if (!media || !stat?.isFile()) {
+        replyText(ctx, `المصدر الأصلي للمراجعة ${review.short_id} لم يعد موجودًا.`, {
+          suffix: `nsfw-preview-missing-${review.short_id}`,
+        });
+        return { handled: true };
+      }
+      let original = {};
+      try {
+        original = JSON.parse(review.payload_json) ?? {};
+      } catch {
+        original = {};
+      }
+      const caption = reviewAlertText({ review, payload: original, config: ctx.config });
+      ctx.queue.enqueue({
+        idempotencyKey: `nsfw-preview-manual:${review.id}:${messageIdOf(ctx.message)}`,
+        chatWaId: ctx.chatWaId,
+        userWaId: ctx.userWaId,
+        type: 'nsfw_preview',
+        priority: 9,
+        payload: {
+          adminAlert: true,
+          adminNumber: ctx.resolvedNumber ?? ctx.userWaId,
+          nsfwReviewId: review.id,
+          sourceSha256: review.source_sha256,
+          sourceMime: review.source_mime,
+          caption,
+          fallbackText: caption,
+          chatWaId: ctx.chatWaId,
+          userWaId: ctx.userWaId,
+        },
+      });
+      replyText(ctx, `📎 تم إرسال معاينة ${review.short_id}.`, {
+        suffix: `nsfw-preview-${review.short_id}`,
+      });
+      return { handled: true };
+    }
+
     if (sub === 'approve') {
       const result = await approveReview({
         repos: ctx.repos,

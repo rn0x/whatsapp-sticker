@@ -1,6 +1,6 @@
 import whatsapp from 'whatsapp-web.js';
 import { AudioStickerError, TransientError, MediaTooLargeError } from '../util/errors.mjs';
-import { readBase64Limited, statSafe } from '../util/media-io.mjs';
+import { extensionForMime, readBase64Limited, statSafe } from '../util/media-io.mjs';
 import { withTimeout, sleep } from '../util/clock.mjs';
 import { buildStickerSendOptions } from '../sticker/metadata.mjs';
 import {
@@ -248,6 +248,44 @@ export function createSender({ service, config, logger }) {
         const client = service.getClient();
         const result = await run(() => client.sendMessage(chatWaId, media, options), {
           label: 'sendAudio',
+          retries: 1,
+          timeoutMs: 120_000,
+        });
+        await sleep(MEDIA_SEND_GAP_MS);
+        return result;
+      });
+    },
+
+    async sendMediaPreview(
+      chatWaId,
+      filePath,
+      mime,
+      { caption = null, quotedMessageId = null } = {},
+    ) {
+      return serializeMediaSend(chatWaId, async () => {
+        const stat = await statSafe(filePath);
+        if (!stat?.isFile() || stat.size === 0) {
+          throw new TransientError('Preview media file is missing before send');
+        }
+        if (stat.size > config.sticker.maxInputBytes) {
+          throw new MediaTooLargeError('Preview media exceeds the configured input size limit');
+        }
+        const normalizedMime = /^(image|video)\//i.test(String(mime ?? ''))
+          ? mime
+          : 'application/octet-stream';
+        const base64 = await readBase64Limited(filePath, config.sticker.maxInputBytes);
+        const media = new MessageMedia(
+          normalizedMime,
+          base64,
+          `preview.${extensionForMime(normalizedMime)}`,
+          stat.size,
+        );
+        const options = { sendSeen: false, waitUntilMsgSent: true };
+        if (caption) options.caption = caption;
+        if (quotedMessageId) options.quotedMessageId = quotedMessageId;
+        const client = service.getClient();
+        const result = await run(() => client.sendMessage(chatWaId, media, options), {
+          label: 'sendMediaPreview',
           retries: 1,
           timeoutMs: 120_000,
         });

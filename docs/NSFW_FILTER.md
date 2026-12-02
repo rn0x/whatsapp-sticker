@@ -80,7 +80,8 @@ sticker.
 
 ## Admin review flow
 
-Global admins (`ADMIN_NUMBERS`) receive a DM:
+Global admins (`ADMIN_NUMBERS`) receive a DM containing the held media itself,
+with the review details as the caption:
 
 ```text
 🚫 محتوى محتمل غير مناسب
@@ -91,16 +92,23 @@ Global admins (`ADMIN_NUMBERS`) receive a DM:
 الإطارات المفحوصة: 1
 المرسل: ...
 المحادثة: خاصة (...)
-...
+أُرفق المحتوى الأصلي للمعاينة فقط، ولن يُنشأ الملصق حتى تقرر.
+
 للموافقة: #nsfw approve 1a2b3c4d
 للرفض: #nsfw reject 1a2b3c4d
 ```
+
+The image or video is attached to that DM so the admin can judge the content
+before approving or rejecting it. If WhatsApp cannot send the media (for example
+because the format is unsupported or the file is too large), the bot queues the
+same text without the attachment as a fallback.
 
 Commands (DM only, global admin only):
 
 | Command | Effect |
 |---|---|
 | `#nsfw list` | Lists up to 10 pending reviews with score and age. |
+| `#nsfw preview <id>` | Re-sends the held image/video to the admin (useful for older reviews or a lost message). |
 | `#nsfw approve <id>` | Enqueues the original job with `nsfwOverride`, bypassing the classifier once. |
 | `#nsfw reject <id>` | Drops the source, releases its pin, and (in private chats) notifies the requester. |
 | `#nsfw help` | Shows the command list. |
@@ -125,9 +133,10 @@ periodic maintenance sweep.
 - The source is retained only while a review is pending or its approved job is
   still active, and it is subject to the normal media-cache TTL after the pin is
   released.
-- Admin alerts contain the requester's WhatsApp id, the chat id, the MIME type,
-  the score, and the frame count. They do not contain image bytes or message
-  text.
+- Admin alerts contain the held image or video itself so the configured global
+  admin can review it, plus the requester's WhatsApp id, the chat id, the MIME
+  type, the score, and the frame count. They do not contain the original
+  message text. The media is sent only to `ADMIN_NUMBERS` private DMs.
 - `audit_log` records `nsfw.block`, `nsfw.approve`, `nsfw.reject`, and
   `nsfw.expire` with ids and scores, not media. See `PRIVACY.md`.
 
@@ -149,7 +158,9 @@ Video checks are bounded by:
 `npm test` includes:
 - label parsing and the exactly-one-`nsfw` rule;
 - static image and video frame extraction;
-- block → hold → approve → send → pin release;
+- a blocked sticker is held, pinned, and approved exactly once;
+- the held image/video preview is sent to the admin with the review caption;
+- a failed preview falls back to one text alert;
 - reject and expiry pin release;
 - startup re-pin/release reconciliation;
 - `#nsfw` permission, DM-only, list, and approve behavior;

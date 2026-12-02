@@ -90,6 +90,7 @@ Job types:
 | Type | Purpose |
 |---|---|
 | `text` | Any user-facing message: replies, welcome, notices, admin alerts |
+| `nsfw_preview` | Send the held image/video to a global admin with the review text as caption; falls back to a plain `text` alert if it dead-letters |
 | `ingest` | Download the WhatsApp media, detect its real type, hash it, cache it, then enqueue the conversion job |
 | `sticker` | Reserve quota, convert/reuse a WebP, send it, consume quota |
 | `audio_sticker` | Experimental audio variant of `sticker`; automatic audio is feature-flagged, while explicit `#audio` can request it on demand. Failure produces a clear error, never a partial sticker/voice pair |
@@ -432,7 +433,8 @@ Other handlers:
 - Dead-letter: log, increment metrics, and enqueue a durable `text` job for
   every `ADMIN_NUMBERS` entry (priority 9). Alerts are delivered when the
   scheduler is running; an alert that dead-letters is not alerted again, so
-  there is no recursion. Enqueue failures are logged and never throw.
+  there is no recursion. A dead `nsfw_preview` is the exception: it queues its
+  text-only fallback once. Enqueue failures are logged and never throw.
 
 ## 13. Observability
 

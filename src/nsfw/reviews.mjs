@@ -19,7 +19,7 @@ export function reviewAlertText({ review, payload, config }) {
     `الإطارات المفحوصة: ${review.frames}`,
     `المرسل: ${member}`,
     `المحادثة: ${chatType(review.chat_wa_id)} (${review.chat_wa_id})`,
-    'لم يُرسل هذا المحتوى إليك، ولن يُنشأ الملصق حتى تقرر.',
+    'أُرفق المحتوى الأصلي للمعاينة فقط، ولن يُنشأ الملصق حتى تقرر.',
     '',
     `للموافقة: #nsfw approve ${review.short_id}`,
     `للرفض: #nsfw reject ${review.short_id}`,
@@ -42,13 +42,26 @@ export function notifyAdminsOfReview({ repos, queue, config, logger, review, pay
     try {
       repos.users.upsert(waId);
       repos.chats.upsert(waId, 'private', config.modes.defaultPrivate);
-      queue.enqueueText({
+      // Send the held media itself with the review text as its caption, so the
+      // admin can see what they are approving. If the media cannot be sent, the
+      // dead-letter handler queues `fallbackText` instead.
+      queue.enqueue({
+        idempotencyKey: `nsfw-preview:${review.id}:${number}`,
         chatWaId: waId,
         userWaId: waId,
-        text,
-        idempotencyKey: `nsfw-alert:${review.id}:${number}`,
+        type: 'nsfw_preview',
         priority: 9,
-        extraPayload: { adminAlert: true },
+        payload: {
+          adminAlert: true,
+          adminNumber: number,
+          nsfwReviewId: review.id,
+          sourceSha256: review.source_sha256,
+          sourceMime: review.source_mime,
+          caption: text,
+          fallbackText: text,
+          chatWaId: waId,
+          userWaId: waId,
+        },
       });
       sent += 1;
     } catch (error) {
