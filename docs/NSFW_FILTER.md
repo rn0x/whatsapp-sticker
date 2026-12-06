@@ -94,8 +94,10 @@ with the review details as the caption:
 المحادثة: خاصة (...)
 أُرفق المحتوى الأصلي للمعاينة فقط، ولن يُنشأ الملصق حتى تقرر.
 
-للموافقة: #nsfw approve 1a2b3c4d
-للرفض: #nsfw reject 1a2b3c4d
+للموافقة: `#nsfw approve 1a2b3c4d`
+للرفض: `#nsfw reject 1a2b3c4d`
+للموافقة على الكل: `#nsfw approve all`
+للرفض على الكل: `#nsfw reject all`
 ```
 
 The image or video is attached to that DM so the admin can judge the content
@@ -111,6 +113,8 @@ Commands (DM only, global admin only):
 | `#nsfw preview <id>` | Re-sends the held image/video to the admin (useful for older reviews or a lost message). |
 | `#nsfw approve <id>` | Enqueues the original job with `nsfwOverride`, bypassing the classifier once. |
 | `#nsfw reject <id>` | Drops the source, releases its pin, and (in private chats) notifies the requester. |
+| `#nsfw approve all` | Approves up to 50 pending reviews in one command. |
+| `#nsfw reject all` | Rejects up to 50 pending reviews in one command. |
 | `#nsfw help` | Shows the command list. |
 
 Approval is idempotent (`nsfw-approve:<review id>`). The job is enqueued

@@ -3,6 +3,8 @@ import { markHelpCooldown } from '../commands/help.mjs';
 import { ensureWelcome } from '../domain/onboarding.mjs';
 import { shouldProcess } from '../domain/modes.mjs';
 import { enforceRateLimit } from '../domain/ratelimit.mjs';
+import { createBurstGuard } from '../domain/burst.mjs';
+import { claimNotice } from '../domain/notices.mjs';
 import { RateLimitedError, userMessageFor, isAppError } from '../util/errors.mjs';
 import {
   detectMention,
@@ -26,6 +28,16 @@ function maskNumber(value) {
 
 export function createRouter({ service, repos, queue, sender, config, logger }) {
   const adminResolver = createAdminResolver({ service, config, logger });
+  const burstGuard = createBurstGuard({ config });
+
+  function burstNoticeText(retryAfterMs) {
+    const minutes = Math.max(1, Math.ceil(retryAfterMs / 60_000));
+    return [
+      '⏳ تم إيقاف التحويل التلقائي مؤقتًا لأنك أرسلت عددًا كبيرًا من الملفات في وقت قصير.',
+      `سيعود التحويل التلقائي بعد حوالي ${minutes} دقيقة.`,
+      'يمكنك الآن تحويل ملف واحد فقط بإرساله ثم الرد عليه بـ `#sticker` أو `#audio`.',
+    ].join('\n');
+  }
 
   async function resolveGroupAdmin(chatWaId, userWaId, resolvedNumber) {
     try {
@@ -59,6 +71,8 @@ export function createRouter({ service, repos, queue, sender, config, logger }) 
       logger.error(
         {
           err: error.message,
+          stack: error.stack ?? null,
+          code: error.code ?? null,
           command: ctx.command?.name,
           chat_id: ctx.chat.id,
           user_wa_id: ctx.userWaId,
@@ -262,14 +276,24 @@ export function createRouter({ service, repos, queue, sender, config, logger }) 
             'command rejected by rate limiter',
           );
           try {
-            queue.enqueueText({
-              chatWaId,
-              userWaId,
-              text: error.userMessage,
-              idempotencyKey: `rate-notice:${messageKey(message)}`,
-              priority: 9,
-              quotedMessageId: message.id?._serialized ?? null,
+            // Repeating "slow down" for every message is itself spam. Cap it at
+            // a small number of notices per user/window.
+            const budget = claimNotice({
+              repos,
+              config,
+              userId: user.id,
+              kind: 'rate',
             });
+            if (budget.allowed) {
+              queue.enqueueText({
+                chatWaId,
+                userWaId,
+                text: error.userMessage,
+                idempotencyKey: `rate-notice:${user.id}:${Date.now()}`,
+                priority: 9,
+                quotedMessageId: message.id?._serialized ?? null,
+              });
+            }
           } catch {
             // A notice is best effort; never fail the message handler.
           }
@@ -323,6 +347,47 @@ export function createRouter({ service, repos, queue, sender, config, logger }) 
     }
 
     if (hasMedia) {
+      // Burst protection applies to automatic conversion only. Explicit
+      // #sticker/#audio commands deliberately bypass it so a user can always
+      // convert one chosen file.
+      const burst = burstGuard.record(user.id);
+      if (!burst.allowed) {
+        logger.warn(
+          {
+            chat_id: chat.id,
+            user_id: user.id,
+            retry_after_ms: burst.retryAfterMs,
+            just_tripped: burst.justTripped,
+          },
+          'automatic media burst blocked',
+        );
+        if (burst.justTripped) {
+          try {
+            // Even the burst warning has a small budget, so a user who keeps
+            // tripping the guard does not receive a warning every five minutes.
+            const budget = claimNotice({
+              repos,
+              config,
+              userId: user.id,
+              kind: 'rate',
+            });
+            if (budget.allowed) {
+              queue.enqueueText({
+                chatWaId,
+                userWaId,
+                text: burstNoticeText(burst.retryAfterMs),
+                idempotencyKey: `burst-notice:${user.id}:${burst.tripId}`,
+                priority: 8,
+                quotedMessageId: message.id?._serialized ?? null,
+              });
+            }
+          } catch (noticeError) {
+            logger.debug({ err: noticeError.message }, 'failed to queue burst notice');
+          }
+        }
+        return;
+      }
+
       const requestId = messageKey(message);
       const kind = isAudioMedia(message) ? 'audio' : 'visual';
       const { job, created } = queue.enqueue({

@@ -21,6 +21,10 @@ services:
       ENABLE_HTTP: "true"
       HTTP_HOST: 0.0.0.0
       HTTP_PORT: "3000"
+      # pino-pretty is a devDependency and is not installed in the production
+      # image, so force JSON logs even if the host .env says otherwise.
+      LOG_PRETTY: "false"
+      LOG_ERROR_FILE: /app/logs/errors.log
 
     ports:
       - "3000:3000"
@@ -30,6 +34,8 @@ services:
       - sticker-data:/app/data
       # WhatsApp LocalAuth session - keep this to avoid re-scanning the QR code.
       - sticker-auth:/app/.wwebjs_auth
+      # Dedicated errors log (logs/errors.log) survives container recreation.
+      - sticker-logs:/app/logs
       # Optional: mount a locally downloaded NSFW model directory instead of
       # baking the weights into the image. It must contain both the .onnx file
       # and labels.json. Uncomment after placing the files on the host.
@@ -62,3 +68,4 @@ services:
 volumes:
   sticker-data:
   sticker-auth:
+  sticker-logs:

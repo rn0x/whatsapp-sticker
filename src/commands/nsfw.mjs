@@ -5,10 +5,12 @@ import { messageIdOf, replyText, requireGlobalAdmin, usage } from './helpers.mjs
 const HELP = [
   '🛡️ مراجعة المحتوى',
   'الأوامر (في محادثة خاصة مع البوت):',
-  '#nsfw list — عرض المراجعات المعلقة',
-  '#nsfw preview <id> — إعادة إرسال معاينة المحتوى',
-  '#nsfw approve <id> — الموافقة وإنشاء الملصق',
-  '#nsfw reject <id> — رفض المحتوى',
+  '`#nsfw list` — عرض المراجعات المعلقة',
+  '`#nsfw preview <id>` — إعادة إرسال معاينة المحتوى',
+  '`#nsfw approve <id>` — الموافقة وإنشاء الملصق',
+  '`#nsfw reject <id>` — رفض المحتوى',
+  '`#nsfw approve all` — الموافقة على جميع المراجعات المعلقة',
+  '`#nsfw reject all` — رفض جميع المراجعات المعلقة',
 ].join('\n');
 
 function ageText(ms) {
@@ -80,13 +82,76 @@ export async function nsfwCommand(ctx) {
         )} | ${review.user_wa_id}`,
       );
     }
-    lines.push('', 'للموافقة: #nsfw approve <id>', 'للرفض: #nsfw reject <id>');
+    lines.push(
+      '',
+      'للموافقة على واحدة: `#nsfw approve <id>`',
+      'للرفض على واحدة: `#nsfw reject <id>`',
+      'للموافقة على الكل: `#nsfw approve all`',
+      'للرفض على الكل: `#nsfw reject all`',
+    );
     replyText(ctx, lines.join('\n'), { suffix: 'nsfw-list' });
     return { handled: true };
   }
 
   if (sub !== 'approve' && sub !== 'reject' && sub !== 'preview') {
     replyText(ctx, HELP, { suffix: 'nsfw-help-unknown' });
+    return { handled: true };
+  }
+
+  // Bulk moderation: an admin can clear the whole pending list at once. This is
+  // intentionally capped so one command cannot enqueue hundreds of media jobs.
+  if ((sub === 'approve' || sub === 'reject') && String(args[1] ?? '').toLowerCase() === 'all') {
+    const pending = ctx.repos.nsfwReviews.listPending(50);
+    if (pending.length === 0) {
+      replyText(ctx, '✅ لا توجد مراجعات معلقة لمعالجتها.', {
+        suffix: `nsfw-${sub}-all-empty`,
+      });
+      return { handled: true };
+    }
+
+    let done = 0;
+    let missing = 0;
+    let already = 0;
+    for (const item of pending) {
+      const result =
+        sub === 'approve'
+          ? await approveReview({
+              repos: ctx.repos,
+              queue: ctx.queue,
+              config: ctx.config,
+              logger: ctx.logger,
+              review: item,
+              actorId: ctx.user.id,
+            })
+          : await rejectReview({
+              repos: ctx.repos,
+              queue: ctx.queue,
+              config: ctx.config,
+              logger: ctx.logger,
+              review: item,
+              actorId: ctx.user.id,
+            });
+      if (result.ok) done += 1;
+      else if (result.reason === 'source-missing') missing += 1;
+      else already += 1;
+    }
+
+    const verb = sub === 'approve' ? 'الموافقة' : 'الرفض';
+    const remaining = ctx.repos.nsfwReviews.countPending();
+    replyText(
+      ctx,
+      [
+        `✅ تم تنفيذ ${verb} على ${done} مراجعة.`,
+        missing ? `⚠️ ${missing} مراجعة لم يعد مصدرها موجودًا.` : null,
+        already ? `ℹ️ ${already} مراجعة كانت معالجة مسبقًا.` : null,
+        remaining > 0
+          ? `ℹ️ بقي ${remaining} مراجعة معلقة. أعد الأمر لمعالجتها.`
+          : '✅ لم تعد هناك مراجعات معلقة.',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+      { suffix: `nsfw-${sub}-all` },
+    );
     return { handled: true };
   }
 
@@ -188,6 +253,7 @@ export async function nsfwCommand(ctx) {
     const result = await rejectReview({
       repos: ctx.repos,
       queue: ctx.queue,
+      config: ctx.config,
       logger: ctx.logger,
       review,
       actorId: ctx.user.id,

@@ -196,6 +196,47 @@ test('static images become 512x512 WebP stickers under the size limit', { timeou
   }
 });
 
+test('large animated output is re-encoded until it fits the size limit', { timeout: 120_000 }, async () => {
+  const dir = await makeTempDir('pipeline-size-ladder');
+  try {
+    const config = testConfig(dir, { STICKER_MAX_BYTES: '180000' });
+    const input = path.join(dir, 'noise.mp4');
+    const output = path.join(dir, 'noise.webp');
+    const result = spawnSync(
+      ffmpegPath,
+      [
+        '-y',
+        '-hide_banner',
+        '-loglevel',
+        'error',
+        '-f',
+        'lavfi',
+        '-i',
+        'testsrc2=size=512x512:rate=15:duration=3',
+        '-c:v',
+        'libx264',
+        '-pix_fmt',
+        'yuv420p',
+        input,
+      ],
+      { encoding: 'utf8' },
+    );
+    assert.equal(result.status, 0, result.stderr);
+
+    const conversion = await convertToSticker(input, output, { config });
+    assert.equal(conversion.mime, 'image/webp');
+    assert.ok(conversion.bytes > 0);
+    assert.ok(
+      conversion.bytes <= config.sticker.maxBytes,
+      `output ${conversion.bytes} must fit ${config.sticker.maxBytes}`,
+    );
+    assert.ok(conversion.dimension <= config.sticker.dimension);
+    assert.ok(conversion.quality <= config.sticker.quality);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
 test('tall videos are center-cropped to a square without transparent bars', { timeout: 60_000 }, async () => {
   const dir = await makeTempDir('pipeline-tall-video');
   try {

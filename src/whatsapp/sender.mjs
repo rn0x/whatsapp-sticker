@@ -15,7 +15,13 @@ const OUTGOING_ACK_DELIVERED = 2;
 const SOUND_STATE_TIMEOUT_MS = 15_000;
 const SOUND_STATE_POLL_MS = 500;
 const SOUND_STATE_CHECK_TIMEOUT_MS = 5_000;
-const MEDIA_SEND_GAP_MS = 750;
+
+function randomBetween(min, max) {
+  const low = Math.max(0, Number(min) || 0);
+  const high = Math.max(low, Number(max) || low);
+  if (high === low) return low;
+  return low + Math.floor(Math.random() * (high - low + 1));
+}
 
 function sentMessageId(result) {
   return result?.id?._serialized ?? result?.id ?? null;
@@ -130,38 +136,123 @@ export function createSender({ service, config, logger }) {
     });
   }
 
-  const mediaChains = new Map();
+  const humanize = config.humanize ?? {
+    enabled: false,
+    delayMinMs: 0,
+    delayMaxMs: 0,
+    typingMaxMs: 0,
+    gapMinMs: 0,
+    gapMaxMs: 0,
+  };
 
-  function serializeMediaSend(chatWaId, task) {
-    const previous = mediaChains.get(chatWaId) ?? Promise.resolve();
+  function gapMs() {
+    if (!humanize.enabled) return 0;
+    return randomBetween(humanize.gapMinMs, humanize.gapMaxMs);
+  }
+
+  async function humanizeBeforeSend(client, chatWaId, { typing = false, text = '', urgent = false, enabled = true } = {}) {
+    if (!enabled || urgent || !humanize.enabled) return;
+    await sleep(randomBetween(humanize.delayMinMs, humanize.delayMaxMs));
+    if (!typing) return;
+    try {
+      const chat = await client?.getChatById?.(chatWaId);
+      if (typeof chat?.sendStateTyping !== 'function') return;
+      await chat.sendStateTyping();
+      const typingMs = Math.min(
+        humanize.typingMaxMs,
+        Math.max(500, String(text ?? '').length * 35),
+      );
+      if (typingMs > 0) await sleep(typingMs);
+      await chat.clearState?.();
+    } catch (error) {
+      logger.debug({ err: error.message }, 'typing simulation skipped');
+    }
+  }
+
+  // One serialized chain per chat for *all* outgoing messages. This prevents a
+  // group from receiving ten replies at the exact same millisecond, which looks
+  // automated and is a common source of WhatsApp anti-bot flags.
+  const sendChains = new Map();
+
+  function serializeSend(chatWaId, task) {
+    const previous = sendChains.get(chatWaId) ?? Promise.resolve();
     const current = previous.catch(() => {}).then(task);
     const tracked = current.finally(() => {
-      if (mediaChains.get(chatWaId) === tracked) mediaChains.delete(chatWaId);
+      if (sendChains.get(chatWaId) === tracked) sendChains.delete(chatWaId);
     });
-    mediaChains.set(chatWaId, tracked);
+    sendChains.set(chatWaId, tracked);
     return tracked;
   }
 
+  // A very light global gate. Replies to different chats are spaced by a
+  // randomized 180-650 ms instead of hitting WhatsApp in the same tick.
+  let globalGate = Promise.resolve();
+
+  function paceSend(task, { urgent = false } = {}) {
+    if (!humanize.enabled) return task();
+    const min = urgent ? 0 : humanize.globalGapMinMs ?? 0;
+    const max = urgent
+      ? Math.min(200, humanize.globalGapMaxMs ?? 0)
+      : humanize.globalGapMaxMs ?? 0;
+    const gap = randomBetween(min, max);
+    const runNow = globalGate.then(task);
+    globalGate = runNow.catch(() => {}).then(() => (gap > 0 ? sleep(gap) : undefined));
+    return runNow;
+  }
+
+  function sendMessage(client, chatWaId, content, options, runOptions, { urgent = false } = {}) {
+    return paceSend(
+      () => run(() => client.sendMessage(chatWaId, content, options), runOptions),
+      { urgent },
+    );
+  }
+
   return {
-    async sendText(chatWaId, text, { quotedMessageId = null } = {}) {
-      const client = service.getClient();
-      const options = { sendSeen: false, waitUntilMsgSent: true };
-      if (quotedMessageId) options.quotedMessageId = quotedMessageId;
-      return run(() => client.sendMessage(chatWaId, text, options), { label: 'sendText' });
+    async sendText(
+      chatWaId,
+      text,
+      { quotedMessageId = null, urgent = false, humanize: enableHumanize = true } = {},
+    ) {
+      return serializeSend(chatWaId, async () => {
+        const client = service.getClient();
+        await humanizeBeforeSend(client, chatWaId, {
+          typing: true,
+          text,
+          urgent,
+          enabled: enableHumanize,
+        });
+        const options = { sendSeen: false, waitUntilMsgSent: true };
+        if (quotedMessageId) options.quotedMessageId = quotedMessageId;
+        const result = await sendMessage(client, chatWaId, text, options, {
+          label: 'sendText',
+        });
+        const gap = gapMs();
+        if (gap > 0) await sleep(gap);
+        return result;
+      });
     },
 
-    async sendSticker(chatWaId, filePath, { rights, quotedMessageId = null, extra = null } = {}) {
-      return serializeMediaSend(chatWaId, async () => {
+    async sendSticker(
+      chatWaId,
+      filePath,
+      { rights, quotedMessageId = null, extra = null, urgent = false } = {},
+    ) {
+      return serializeSend(chatWaId, async () => {
         const { media } = await loadStickerMedia(filePath, config);
         const options = buildStickerSendOptions({ rights, quotedMessageId });
         if (extra) options.extra = extra;
         const client = service.getClient();
-        const result = await run(() => client.sendMessage(chatWaId, media, options), {
-          label: 'sendSticker',
-          retries: 1,
-          timeoutMs: 120_000,
-        });
-        await sleep(MEDIA_SEND_GAP_MS);
+        await humanizeBeforeSend(client, chatWaId, { urgent });
+        const result = await sendMessage(
+          client,
+          chatWaId,
+          media,
+          options,
+          { label: 'sendSticker', retries: 1, timeoutMs: 120_000 },
+          { urgent },
+        );
+        const gap = gapMs();
+        if (gap > 0) await sleep(gap);
         return result;
       });
     },
@@ -175,9 +266,10 @@ export function createSender({ service, config, logger }) {
         quotedMessageId = null,
         audioMime = SOUND_STICKER_AUDIO_MIME,
         audioDuration = null,
+        urgent = false,
       } = {},
     ) {
-      return serializeMediaSend(chatWaId, async () => {
+      return serializeSend(chatWaId, async () => {
         const { media } = await loadStickerMedia(stickerPath, config);
         const audioStat = await statSafe(audioPath);
         if (!audioStat?.isFile() || audioStat.size === 0) {
@@ -199,11 +291,15 @@ export function createSender({ service, config, logger }) {
         });
         const options = buildStickerSendOptions({ rights, quotedMessageId });
         options.extra = extra;
-        const sent = await run(() => client.sendMessage(chatWaId, media, options), {
-          label: 'sendSoundSticker',
-          retries: 1,
-          timeoutMs: 120_000,
-        });
+        await humanizeBeforeSend(client, chatWaId, { urgent });
+        const sent = await sendMessage(
+          client,
+          chatWaId,
+          media,
+          options,
+          { label: 'sendSoundSticker', retries: 1, timeoutMs: 120_000 },
+          { urgent },
+        );
         const messageId = sentMessageId(sent);
         const state = await waitForOutgoingDelivery(client, messageId);
         logger.info({ message_id: messageId, state }, 'sound sticker send state');
@@ -212,7 +308,8 @@ export function createSender({ service, config, logger }) {
             { message_id: messageId },
             'could not verify sound sticker delivery; leaving the send as-is',
           );
-          await sleep(MEDIA_SEND_GAP_MS);
+          const earlyGap = gapMs();
+          if (earlyGap > 0) await sleep(earlyGap);
           return sent;
         }
         if (state.missing || (state.ack ?? 0) < OUTGOING_ACK_SENT || state.isUnsentMedia === true) {
@@ -227,13 +324,14 @@ export function createSender({ service, config, logger }) {
             'sound sticker is accepted by the server but delivery is not confirmed yet',
           );
         }
-        await sleep(MEDIA_SEND_GAP_MS);
+        const finalGap = gapMs();
+        if (finalGap > 0) await sleep(finalGap);
         return sent;
       });
     },
 
-    async sendAudio(chatWaId, filePath, { quotedMessageId = null } = {}) {
-      return serializeMediaSend(chatWaId, async () => {
+    async sendAudio(chatWaId, filePath, { quotedMessageId = null, urgent = false } = {}) {
+      return serializeSend(chatWaId, async () => {
         const stat = await statSafe(filePath);
         if (!stat?.isFile() || stat.size === 0) {
           throw new TransientError('Audio file is missing before send');
@@ -246,12 +344,17 @@ export function createSender({ service, config, logger }) {
         const options = { sendAudioAsVoice: true, sendSeen: false, waitUntilMsgSent: true };
         if (quotedMessageId) options.quotedMessageId = quotedMessageId;
         const client = service.getClient();
-        const result = await run(() => client.sendMessage(chatWaId, media, options), {
-          label: 'sendAudio',
-          retries: 1,
-          timeoutMs: 120_000,
-        });
-        await sleep(MEDIA_SEND_GAP_MS);
+        await humanizeBeforeSend(client, chatWaId, { urgent });
+        const result = await sendMessage(
+          client,
+          chatWaId,
+          media,
+          options,
+          { label: 'sendAudio', retries: 1, timeoutMs: 120_000 },
+          { urgent },
+        );
+        const gap = gapMs();
+        if (gap > 0) await sleep(gap);
         return result;
       });
     },
@@ -260,9 +363,9 @@ export function createSender({ service, config, logger }) {
       chatWaId,
       filePath,
       mime,
-      { caption = null, quotedMessageId = null } = {},
+      { caption = null, quotedMessageId = null, urgent = false } = {},
     ) {
-      return serializeMediaSend(chatWaId, async () => {
+      return serializeSend(chatWaId, async () => {
         const stat = await statSafe(filePath);
         if (!stat?.isFile() || stat.size === 0) {
           throw new TransientError('Preview media file is missing before send');
@@ -284,18 +387,27 @@ export function createSender({ service, config, logger }) {
         if (caption) options.caption = caption;
         if (quotedMessageId) options.quotedMessageId = quotedMessageId;
         const client = service.getClient();
-        const result = await run(() => client.sendMessage(chatWaId, media, options), {
-          label: 'sendMediaPreview',
-          retries: 1,
-          timeoutMs: 120_000,
-        });
-        await sleep(MEDIA_SEND_GAP_MS);
+        await humanizeBeforeSend(client, chatWaId, { urgent });
+        const result = await sendMessage(
+          client,
+          chatWaId,
+          media,
+          options,
+          { label: 'sendMediaPreview', retries: 1, timeoutMs: 120_000 },
+          { urgent },
+        );
+        const gap = gapMs();
+        if (gap > 0) await sleep(gap);
         return result;
       });
     },
 
-    async sendImage(chatWaId, filePath, { caption = null, quotedMessageId = null } = {}) {
-      return serializeMediaSend(chatWaId, async () => {
+    async sendImage(
+      chatWaId,
+      filePath,
+      { caption = null, quotedMessageId = null, urgent = false } = {},
+    ) {
+      return serializeSend(chatWaId, async () => {
         const stat = await statSafe(filePath);
         if (!stat?.isFile() || stat.size === 0) {
           throw new TransientError('Image file is missing before send');
@@ -306,11 +418,17 @@ export function createSender({ service, config, logger }) {
         if (caption) options.caption = caption;
         if (quotedMessageId) options.quotedMessageId = quotedMessageId;
         const client = service.getClient();
-        const result = await run(() => client.sendMessage(chatWaId, media, options), {
-          label: 'sendImage',
-          retries: 1,
-        });
-        await sleep(MEDIA_SEND_GAP_MS);
+        await humanizeBeforeSend(client, chatWaId, { urgent });
+        const result = await sendMessage(
+          client,
+          chatWaId,
+          media,
+          options,
+          { label: 'sendImage', retries: 1 },
+          { urgent },
+        );
+        const gap = gapMs();
+        if (gap > 0) await sleep(gap);
         return result;
       });
     },

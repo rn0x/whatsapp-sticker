@@ -1,5 +1,6 @@
 import { statSafe } from '../util/media-io.mjs';
 import { JobAbortedError } from '../util/errors.mjs';
+import { claimNotice } from '../domain/notices.mjs';
 
 const ACTIVE_JOB_STATES = new Set(['queued', 'running', 'retrying']);
 
@@ -23,8 +24,12 @@ export function reviewAlertText({ review, payload, config, previewAvailable = tr
       ? 'أُرفق المحتوى الأصلي للمعاينة فقط، ولن يُنشأ الملصق حتى تقرر.'
       : 'تعذّر إرفاق المعاينة الأصلية، ولن يُنشأ الملصق حتى تقرر. يمكنك الموافقة أو الرفض من المعرف أدناه.',
     '',
-    `للموافقة: #nsfw approve ${review.short_id}`,
-    `للرفض: #nsfw reject ${review.short_id}`,
+    // Wrap commands in inline code so WhatsApp renders them as a tappable
+    // monospace chip that is easy to copy.
+    `للموافقة: \`#nsfw approve ${review.short_id}\``,
+    `للرفض: \`#nsfw reject ${review.short_id}\``,
+    `للموافقة على الكل: \`#nsfw approve all\``,
+    `للرفض على الكل: \`#nsfw reject all\``,
   ].join('\n');
 }
 
@@ -388,7 +393,15 @@ export async function approveReview({ repos, queue, config, logger, review, acto
   return { ok: true, review: approved, job: enqueued.job, created: enqueued.created };
 }
 
-export async function rejectReview({ repos, queue, logger, review, actorId, now = Date.now() }) {
+export async function rejectReview({
+  repos,
+  queue,
+  config = null,
+  logger,
+  review,
+  actorId,
+  now = Date.now(),
+}) {
   if (review.status !== 'pending') return { ok: false, reason: 'resolved' };
 
   const rejected = repos.nsfwReviews.reject(
@@ -409,16 +422,23 @@ export async function rejectReview({ repos, queue, logger, review, actorId, now 
   );
 
   if (!String(rejected.chat_wa_id).endsWith('@g.us')) {
-    try {
-      queue.enqueueText({
-        chatWaId: rejected.chat_wa_id,
-        userWaId: rejected.user_wa_id,
-        text: 'تعذّر إنشاء الملصق من هذا المحتوى بعد المراجعة.',
-        idempotencyKey: `nsfw-rejected:${rejected.id}`,
-        priority: 7,
-      });
-    } catch (error) {
-      logger?.warn({ err: error.message }, 'failed to queue NSFW rejection notice');
+    // Bulk rejection must not become its own spam source. Apply the same
+    // durable error budget as other terminal user notices when config is given.
+    const budget = config
+      ? claimNotice({ repos, config, userId: rejected.user_id, kind: 'error', now })
+      : { allowed: true };
+    if (budget.allowed) {
+      try {
+        queue.enqueueText({
+          chatWaId: rejected.chat_wa_id,
+          userWaId: rejected.user_wa_id,
+          text: 'تعذّر إنشاء الملصق من هذا المحتوى بعد المراجعة.',
+          idempotencyKey: `nsfw-rejected:${rejected.id}`,
+          priority: 7,
+        });
+      } catch (error) {
+        logger?.warn({ err: error.message }, 'failed to queue NSFW rejection notice');
+      }
     }
   }
 

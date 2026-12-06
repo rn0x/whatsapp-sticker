@@ -146,6 +146,22 @@ Primary key `(scope, key)`. Refill is continuous:
 buckets are evaluated in one immediate transaction; a rejection writes back
 refilled values but consumes nothing.
 
+### `notice_budget`
+
+Created by `003_notice_budget.sql`. Caps repeated user/admin notices.
+
+| Column | Type | Notes |
+|---|---|---|
+| `user_id` | TEXT | Internal user id, or `__dead_letter_admin__` for admin alerts |
+| `kind` | TEXT | `quota`, `rate`, `error`, `admin-dead` |
+| `window_start` | INTEGER | Unix ms when the current window started |
+| `sent` | INTEGER | Notices sent inside the window |
+
+Primary key `(user_id, kind)`. `claim()` is an immediate transaction: it resets
+an expired window, rejects once `sent >= max`, and otherwise increments. This is
+what guarantees that a user who keeps sending after exhausting their quota sees
+at most three notices, not one per message.
+
 ### `media_cache`
 
 | Column | Type | Notes |
@@ -160,7 +176,8 @@ refilled values but consumes nothing.
 Index: `(last_used_at)`.
 
 Keys are either the raw source SHA-256 or
-`SHA-256("sticker|v1|<sourceSha>|<dimension>|<quality>")` for outputs.
+`SHA-256("sticker|v7|<sourceSha>|<dimension>|<quality>|...")` for outputs
+(`v8` for explicit static output).
 `ref_count` prevents the sweeper from deleting a file being used by an active
 job. Because counts are process-local, startup resets them to zero.
 

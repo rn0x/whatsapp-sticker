@@ -51,6 +51,7 @@ const envSchema = z.object({
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),
   LOG_PRETTY: bool(false),
+  LOG_ERROR_FILE: optionalText,
 
   DATA_DIR: z.string().default('./data'),
   DB_PATH: optionalText,
@@ -99,6 +100,33 @@ const envSchema = z.object({
   RL_GLOBAL_PER_MIN: int(300, { min: 1 }),
   RL_GLOBAL_BURST: int(120, { min: 1 }),
   RL_COOLDOWN_SECONDS: int(3, { min: 0, max: 600 }),
+
+  // Protect the bot from a user who drops 20-100 media files at once in AUTO
+  // mode. Once the burst cap is crossed, automatic conversions pause for the
+  // user for a cool-down period instead of filling the queue and the CPU.
+  AUTO_BURST_MAX_MESSAGES: int(6, { min: 1, max: 500 }),
+  AUTO_BURST_WINDOW_SEC: int(60, { min: 5, max: 3_600 }),
+  AUTO_BURST_COOLDOWN_SEC: int(300, { min: 10, max: 86_400 }),
+
+  // Human-like pacing reduces the "bot" fingerprint of instant, identical
+  // replies. All delays are randomized between the min and max values.
+  HUMANIZE_SENDS: bool(true),
+  HUMAN_DELAY_MIN_MS: int(700, { min: 0, max: 60_000 }),
+  HUMAN_DELAY_MAX_MS: int(2400, { min: 0, max: 120_000 }),
+  HUMAN_TYPING_MAX_MS: int(2500, { min: 0, max: 60_000 }),
+  HUMAN_SEND_GAP_MIN_MS: int(650, { min: 0, max: 60_000 }),
+  HUMAN_SEND_GAP_MAX_MS: int(1800, { min: 0, max: 120_000 }),
+  HUMAN_GLOBAL_GAP_MIN_MS: int(180, { min: 0, max: 60_000 }),
+  HUMAN_GLOBAL_GAP_MAX_MS: int(650, { min: 0, max: 120_000 }),
+
+  // Maximum number of repeated notices per user/window. A user who keeps
+  // sending after hitting a limit must not receive a notice for every message.
+  NOTICE_QUOTA_MAX: int(3, { min: 1, max: 50 }),
+  NOTICE_ERROR_MAX: int(3, { min: 1, max: 50 }),
+  NOTICE_RATE_MAX: int(2, { min: 1, max: 50 }),
+  NOTICE_RATE_WINDOW_MIN: int(10, { min: 1, max: 1_440 }),
+  NOTICE_ERROR_WINDOW_MIN: int(60, { min: 1, max: 10_080 }),
+  NOTICE_ADMIN_DEAD_MAX: int(20, { min: 1, max: 500 }),
 
   MAX_INPUT_MB: int(16, { min: 1, max: 256 }),
   STICKER_MAX_BYTES: int(1_048_576, { min: 65_536, max: 8_388_608 }),
@@ -152,6 +180,11 @@ function buildConfig(raw, overrides = {}) {
   const dbPath = path.resolve(overrides.dbPath ?? raw.DB_PATH ?? path.join(dataDir, 'bot.sqlite'));
   const mediaDir = path.resolve(overrides.mediaDir ?? raw.MEDIA_DIR ?? path.join(dataDir, 'media'));
   const tmpDir = path.resolve(overrides.tmpDir ?? raw.TMP_DIR ?? path.join(dataDir, 'tmp'));
+  const errorLogPath = path.resolve(
+    overrides.errorLogPath ??
+      raw.LOG_ERROR_FILE ??
+      path.join(projectRoot, 'logs', 'errors.log'),
+  );
 
   const concurrency =
     raw.WORKER_CONCURRENCY > 0
@@ -179,6 +212,7 @@ function buildConfig(raw, overrides = {}) {
       dbPath,
       mediaDir,
       tmpDir,
+      errorLogPath,
       authDataPath: path.resolve(raw.AUTH_DATA_PATH),
       clientId: raw.CLIENT_ID,
     }),
@@ -220,6 +254,29 @@ function buildConfig(raw, overrides = {}) {
         group: Object.freeze({ perMinute: raw.RL_GROUP_PER_MIN, burst: raw.RL_GROUP_BURST }),
         global: Object.freeze({ perMinute: raw.RL_GLOBAL_PER_MIN, burst: raw.RL_GLOBAL_BURST }),
       }),
+    }),
+    spam: Object.freeze({
+      burstMax: raw.AUTO_BURST_MAX_MESSAGES,
+      burstWindowMs: raw.AUTO_BURST_WINDOW_SEC * 1_000,
+      burstCooldownMs: raw.AUTO_BURST_COOLDOWN_SEC * 1_000,
+    }),
+    humanize: Object.freeze({
+      enabled: raw.HUMANIZE_SENDS,
+      delayMinMs: Math.min(raw.HUMAN_DELAY_MIN_MS, raw.HUMAN_DELAY_MAX_MS),
+      delayMaxMs: Math.max(raw.HUMAN_DELAY_MIN_MS, raw.HUMAN_DELAY_MAX_MS),
+      typingMaxMs: raw.HUMAN_TYPING_MAX_MS,
+      gapMinMs: Math.min(raw.HUMAN_SEND_GAP_MIN_MS, raw.HUMAN_SEND_GAP_MAX_MS),
+      gapMaxMs: Math.max(raw.HUMAN_SEND_GAP_MIN_MS, raw.HUMAN_SEND_GAP_MAX_MS),
+      globalGapMinMs: Math.min(raw.HUMAN_GLOBAL_GAP_MIN_MS, raw.HUMAN_GLOBAL_GAP_MAX_MS),
+      globalGapMaxMs: Math.max(raw.HUMAN_GLOBAL_GAP_MIN_MS, raw.HUMAN_GLOBAL_GAP_MAX_MS),
+    }),
+    notices: Object.freeze({
+      quotaMax: raw.NOTICE_QUOTA_MAX,
+      errorMax: raw.NOTICE_ERROR_MAX,
+      rateMax: raw.NOTICE_RATE_MAX,
+      rateWindowMs: raw.NOTICE_RATE_WINDOW_MIN * 60_000,
+      errorWindowMs: raw.NOTICE_ERROR_WINDOW_MIN * 60_000,
+      adminDeadMax: raw.NOTICE_ADMIN_DEAD_MAX,
     }),
     sticker: Object.freeze({
       maxInputBytes: raw.MAX_INPUT_MB * 1024 * 1024,
@@ -273,7 +330,13 @@ function buildConfig(raw, overrides = {}) {
 }
 
 export function loadConfig(env = process.env, overrides = {}) {
-  const parsed = envSchema.safeParse(env);
+  // Many container platforms inject `PORT` instead of `HTTP_PORT`. Honour it
+  // only as a fallback so existing deployments keep their explicit value.
+  const normalizedEnv =
+    env.HTTP_PORT === undefined && env.PORT !== undefined && env.PORT !== ''
+      ? { ...env, HTTP_PORT: env.PORT }
+      : env;
+  const parsed = envSchema.safeParse(normalizedEnv);
   if (!parsed.success) {
     const details = parsed.error.issues
       .map((issue) => `${issue.path.join('.') || 'env'}: ${issue.message}`)

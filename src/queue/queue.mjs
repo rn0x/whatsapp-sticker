@@ -125,11 +125,20 @@ export class DurableQueue {
       });
     }
     if (error instanceof QuotaExceededError) {
-      return this.defer(job, workerId, {
-        retryAfterMs: error.retryAfterMs ?? 60_000,
-        reason: 'quota_exceeded',
-        now,
-      });
+      // A quota window can be hours long. Deferring the job would keep it in
+      // the queue and notify the user again and again. Drop it now and let the
+      // dead-letter handler send one bounded notice with the retry time.
+      const updated = this.repos.jobs.markDead(job.id, error.message, now);
+      this.logger.warn(
+        {
+          job_id: job.id,
+          type: job.type,
+          retry_after_ms: error.retryAfterMs ?? null,
+          stack: error.stack ?? null,
+        },
+        'job dropped because the user quota is exhausted',
+      );
+      return { action: 'dead', job: updated };
     }
 
     const attempts = job.attempts + 1;
@@ -153,7 +162,14 @@ export class DurableQueue {
 
     const updated = this.repos.jobs.markDead(job.id, error.message, now);
     this.logger.error(
-      { job_id: job.id, type: job.type, attempts, err: error.message },
+      {
+        job_id: job.id,
+        type: job.type,
+        attempts,
+        err: error.message,
+        stack: error.stack ?? null,
+        code: error.code ?? null,
+      },
       'job moved to dead letter state',
     );
     return { action: 'dead', job: updated };
@@ -174,5 +190,9 @@ export class DurableQueue {
 
   getJob(id) {
     return this.repos.jobs.getById(id);
+  }
+
+  hasKey(idempotencyKey) {
+    return Boolean(this.repos.jobs.getByKey(sha256Hex(String(idempotencyKey))));
   }
 }

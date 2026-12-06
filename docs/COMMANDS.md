@@ -18,7 +18,7 @@ recognised; other text is treated as ordinary chat.
 #status
 #help
 #stats
-#nsfw list | approve <id> | reject <id> | help
+#nsfw list | preview <id> | approve <id|all> | reject <id|all> | help
 ```
 
 ## Permissions at a glance
@@ -198,6 +198,8 @@ created by the local classifier. See `docs/NSFW_FILTER.md` for the full design.
 #nsfw preview 1a2b3c4d
 #nsfw approve 1a2b3c4d
 #nsfw reject 1a2b3c4d
+#nsfw approve all
+#nsfw reject all
 #nsfw help
 ```
 
@@ -211,6 +213,10 @@ created by the local classifier. See `docs/NSFW_FILTER.md` for the full design.
   released when that job succeeds or dead-letters.
 - `reject <id>` drops the held source, releases its pin, and sends a neutral
   rejection notice to the requester in private chats.
+- `approve all` / `reject all` process up to 50 pending reviews in one command
+  and report how many succeeded, failed or remain.
+- Alert captions render `approve`/`reject` commands as inline code (backticks) so
+  they can be copied with one tap.
 - Ids are unique 8-character hex strings. A short prefix is accepted when it
   matches exactly one pending review; ambiguous prefixes are rejected.
 - Pending reviews expire after `NSFW_REVIEW_TTL_HOURS` (24h default). An

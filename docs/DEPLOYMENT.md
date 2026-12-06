@@ -98,21 +98,27 @@ The included `Dockerfile` is a two-stage build:
 
 ```bash
 cp .env.example .env
-# edit .env
-docker compose build
-docker compose up -d
+# edit .env (ADMIN_NUMBERS, PAIRING_NUMBER, quota, NSFW...)
+docker compose up -d --build
 docker compose logs -f sticker-bot
 ```
 
-Scan the QR code from the logs, or configure `PAIRING_NUMBER` first.
+The `.env` file is read from the host by Compose and is **not** baked into the
+image (`.dockerignore` excludes it). Upload it next to `docker-compose.yml`, or
+set the same variables in your hosting panel.
+
+Scan the QR code from the logs, or configure `PAIRING_NUMBER` first to receive a
+pairing code instead.
 
 Volumes:
 
 - `sticker-data` → `/app/data` (SQLite, media cache, temp files)
 - `sticker-auth` → `/app/.wwebjs_auth` (WhatsApp session)
+- `sticker-logs` → `/app/logs` (dedicated `errors.log`)
 
-Back up both volumes. To reset the session, stop the bot, remove only the auth
-volume, and start again:
+Back up all three volumes. Never run `docker compose down -v` unless you intend
+to delete the session, database, media cache and logs. To reset only the session,
+stop the bot, remove the auth volume, and start again:
 
 ```bash
 docker compose down
@@ -154,6 +160,9 @@ docker run -d \
   -e AUTH_DATA_PATH=/app/.wwebjs_auth \
   -v sticker-data:/app/data \
   -v sticker-auth:/app/.wwebjs_auth \
+  -v sticker-logs:/app/logs \
+  -e LOG_PRETTY=false \
+  -e LOG_ERROR_FILE=/app/logs/errors.log \
   --shm-size=1g \
   -p 3000:3000 \
   whatsapp-sticker-bot:1.0.0
@@ -163,10 +172,19 @@ Container notes:
 
 - `CHROME_NO_SANDBOX=true` is required in most containers. Prefer a non-root
   user over disabling the sandbox when possible.
-- Keep `shm_size` at 1 GB to avoid Chromium crashes.
+- Keep `shm_size` at 1 GB to avoid Chromium crashes. The host should have at
+  least **2 GB RAM and 2 vCPU** free for Chromium + ONNX + sharp; 1 GB may OOM.
+- `LOG_PRETTY=false` must stay set: `pino-pretty` is a devDependency and is not
+  installed in the production image.
 - `stop_grace_period` (Compose) is 45s, longer than `SHUTDOWN_DEADLINE_MS`, so
   in-flight work can be released cleanly.
 - Do not scale this service. `deploy.replicas > 1` is unsupported.
+- `/metrics` has no authentication. Keep port 3000 on a private network or
+  protect it with a reverse proxy/firewall.
+- Platforms that inject `PORT` instead of `HTTP_PORT` are supported: `PORT` is
+  used as a fallback. Persistent disks/volumes are mandatory for `/app/data`,
+  `/app/.wwebjs_auth` and `/app/logs`, otherwise a redeploy loses the database,
+  WhatsApp session and error log.
 
 ## 4. systemd (Linux VM/bare metal)
 

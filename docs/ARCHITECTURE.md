@@ -299,9 +299,13 @@ comes from SHA-256 and the media cache.
 - A blocked source returns `{ blocked: 'nsfw' }` without sending a sticker. A
   durable `nsfw_reviews` row is created, the source gets an extra
   `media_cache` reference, and global admins receive durable DM alerts.
-- Admins resolve reviews with `#nsfw approve|reject <id>`. Approval enqueues the
-  original job first with `nsfwOverride`, then marks the row approved. The pin
-  is released on success, terminal dead-letter, rejection or expiry.
+- Admins resolve reviews with `#nsfw approve|reject <id>` or in bulk with
+  `#nsfw approve|reject all`. Approval enqueues the original job first with
+  `nsfwOverride`, then marks the row approved. The pin is released on success,
+  terminal dead-letter, rejection or expiry.
+- Animated GIF/WebP sources are decoded frame-by-frame with sharp. ffmpeg's
+  WebP decoder is not used because it rejects some valid files with
+  `image data not found`.
 - The filter is fail-closed: when enabled, a missing/invalid model, worker
   crash, extraction error or classification error fails the job instead of
   producing an unscreened sticker.

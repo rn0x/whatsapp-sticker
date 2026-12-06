@@ -60,7 +60,7 @@ COPY models ./models
 # The bot runs as the unprivileged `node` user. Both persistent directories must
 # be writable; when named volumes are used Docker preserves this ownership on
 # first mount.
-RUN mkdir -p /app/data /app/.wwebjs_auth \
+RUN mkdir -p /app/data /app/.wwebjs_auth /app/logs \
     && chown -R node:node /app
 
 USER node

@@ -94,9 +94,8 @@ export async function probeDurationMs(sourcePath, { timeoutMs = 30_000, signal }
   return Number.isFinite(ms) && ms > 0 ? ms : null;
 }
 
-async function imagePageCount(sourcePath) {
-  const meta = await sharp(sourcePath, { failOn: 'error' }).metadata();
-  return Number(meta.pages ?? 1);
+async function imageMetadata(sourcePath) {
+  return sharp(sourcePath, { failOn: 'error' }).metadata();
 }
 
 async function imageFrame(sourcePath, page = undefined) {
@@ -118,6 +117,39 @@ async function imageFrame(sourcePath, page = undefined) {
     );
   }
   return buffer;
+}
+
+/**
+ * Read still images and animated GIF/WebP files with sharp directly. ffmpeg's
+ * WebP decoder rejects some valid animated/lossless WebP files with
+ * "image data not found", which used to kill the job before conversion.
+ */
+async function extractImageFrames(sourcePath, { pages = 1, maxFrames = 8 } = {}) {
+  const totalPages = Math.max(1, Number(pages) || 1);
+  const limit = Math.max(1, Math.min(32, Number(maxFrames) || 8));
+  const count = Math.min(totalPages, limit);
+
+  const frames = [];
+  for (let index = 0; index < count; index += 1) {
+    const page =
+      count === 1 || totalPages === 1
+        ? 0
+        : Math.round((index * (totalPages - 1)) / (count - 1));
+    try {
+      frames.push(await imageFrame(sourcePath, page));
+    } catch (error) {
+      if (frames.length === 0) {
+        throw new CorruptMediaError(
+          `Unable to decode an image frame for NSFW inspection: ${error.message}`,
+          { cause: error },
+        );
+      }
+      // A partially corrupt animation can still be inspected with the frames
+      // that decoded successfully.
+      break;
+    }
+  }
+  return frames;
 }
 
 /**
@@ -193,16 +225,16 @@ export async function extractNsfwFrames(
     return extractVideoFrames(sourcePath, { maxFrames, timeoutMs, signal });
   }
 
-  let pages = 1;
+  let metadata;
   try {
-    pages = await imagePageCount(sourcePath);
+    metadata = await imageMetadata(sourcePath);
   } catch (error) {
     throw new CorruptMediaError(`Unable to inspect image for NSFW content: ${error.message}`, {
       cause: error,
     });
   }
-  if (pages > 1) {
-    return extractVideoFrames(sourcePath, { maxFrames, timeoutMs, signal });
-  }
-  return [await imageFrame(sourcePath)];
+  return extractImageFrames(sourcePath, {
+    pages: Number(metadata.pages ?? 1),
+    maxFrames,
+  });
 }

@@ -1,7 +1,13 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { enforceRateLimit } from '../domain/ratelimit.mjs';
-import { reserveQuota, consumeQuota, releaseQuota } from '../domain/quota.mjs';
+import {
+  reserveQuota,
+  consumeQuota,
+  releaseQuota,
+  quotaStatus,
+} from '../domain/quota.mjs';
+import { claimNotice } from '../domain/notices.mjs';
 import { resolveRights } from '../domain/settings.mjs';
 import { stickerCacheKey } from '../domain/dedup.mjs';
 import { isAudioRequested } from '../domain/audio-requests.mjs';
@@ -17,6 +23,7 @@ import {
   TransientError,
   UnsupportedMediaError,
   MediaTooLargeError,
+  QuotaExceededError,
   isRetryable,
   userMessageFor,
 } from '../util/errors.mjs';
@@ -66,8 +73,23 @@ export function createJobWorker({
   cooldown,
   nsfwService,
 }) {
-  async function notifyUser(job, payload, text, suffix = 'error') {
+  async function notifyUser(job, payload, text, suffix = 'error', { budgetKind = null } = {}) {
     try {
+      if (budgetKind) {
+        const budget = claimNotice({
+          repos,
+          config,
+          userId: job.user_id,
+          kind: budgetKind,
+        });
+        if (!budget.allowed) {
+          logger.debug(
+            { job_id: job.id, kind: budgetKind, sent: budget.sent },
+            'user notice suppressed by notice budget',
+          );
+          return false;
+        }
+      }
       queue.enqueueText({
         chatWaId: payload.chatWaId,
         userWaId: payload.userWaId,
@@ -76,8 +98,10 @@ export function createJobWorker({
         priority: 8,
         quotedMessageId: payload.quotedMessageId ?? null,
       });
+      return true;
     } catch (error) {
       logger.error({ job_id: job.id, err: error.message }, 'failed to enqueue user notice');
+      return false;
     }
   }
 
@@ -86,6 +110,7 @@ export function createJobWorker({
     if (!chat) throw new TransientError('Text job references an unknown chat');
     await sender.sendText(chat.wa_id, payload.text, {
       quotedMessageId: payload.quotedMessageId ?? null,
+      urgent: Boolean(payload.adminAlert),
     });
     return { sent: true, kind: 'text' };
   }
@@ -99,6 +124,7 @@ export function createJobWorker({
       sourceAcquired = true;
       await sender.sendMediaPreview(chat.wa_id, source.sourcePath, source.mime, {
         caption: payload.caption ?? null,
+        urgent: Boolean(payload.adminAlert),
       });
       return { sent: true, kind: 'nsfw_preview' };
     } finally {
@@ -203,6 +229,17 @@ export function createJobWorker({
           chatId: job.chat_id,
           isGroup: payload.chatWaId?.endsWith('@g.us') ?? false,
         });
+
+        // Check the quota *before* downloading, hashing, and screening a file.
+        // There is no point spending bandwidth/CPU on media that cannot be
+        // converted today.
+        const quota = quotaStatus({ repos, config, userId: job.user_id });
+        if (quota.remaining <= 0) {
+          const retryAfterMs = quota.nextExpiryAt
+            ? Math.max(1_000, quota.nextExpiryAt - Date.now())
+            : config.quota.windowMs;
+          throw new QuotaExceededError(retryAfterMs);
+        }
       }
       source = await downloadSource(job, payload);
       const automatic = Boolean(payload.automatic);
@@ -327,7 +364,12 @@ export function createJobWorker({
       });
     }
     repos.mediaCache.acquire(payload.sourceSha256);
-    return { sourcePath, bytes: stat.size, mime: payload.sourceMime };
+    return {
+      sourcePath,
+      bytes: stat.size,
+      mime: payload.sourceMime,
+      sha256: payload.sourceSha256,
+    };
   }
 
   async function buildStickerOutput(
@@ -340,9 +382,9 @@ export function createJobWorker({
     const cacheKey = stickerCacheKey(payload.sourceSha256, {
       dimension: config.sticker.dimension,
       quality: config.sticker.quality,
-      // v5/v6: square center-crop, animated sound-sticker covers, and a cover
-      // duration matched to the extracted audio.
-      version: staticOutput ? 6 : 5,
+      // v7/v8: square center-crop, animated sound-sticker covers, a cover
+      // duration matched to the extracted audio, and the adaptive size ladder.
+      version: staticOutput ? 8 : 7,
       duration: maxDurationSec,
     });
     const cachedOutput = repos.mediaCache.get(cacheKey);
@@ -393,20 +435,8 @@ export function createJobWorker({
       config.features.audioExperimental &&
       String(payload.sourceMime ?? '').startsWith('video/');
 
-    // Give a following "#audio" reply a moment to arrive. Without this, the
-    // automatic sticker can be sent first and the user receives two stickers
-    // for one video (a normal one and a sound one).
-    if (automaticVideo) {
-      await sleep(AUTO_VIDEO_AUDIO_GRACE_MS);
-      if (isAudioRequested(payload.chatWaId, payload.requestMessageId)) {
-        logger.info(
-          { job_id: job.id, source: payload.requestMessageId },
-          'automatic sticker skipped because an explicit audio sticker was requested',
-        );
-        return { skipped: 'explicit-audio' };
-      }
-    }
-
+    // Layer 1: limits. Reserve quota before any waiting, downloading, NSFW
+    // screening, or conversion work.
     const reservation = reserveQuota({
       repos,
       config,
@@ -415,6 +445,26 @@ export function createJobWorker({
     });
     if (reservation.consumed) {
       return { deduplicated: true, reason: 'quota already consumed' };
+    }
+
+    // Give a following "#audio" reply a moment to arrive. Without this, the
+    // automatic sticker can be sent first and the user receives two stickers
+    // for one video (a normal one and a sound one).
+    if (automaticVideo) {
+      try {
+        await sleep(AUTO_VIDEO_AUDIO_GRACE_MS);
+      } catch (error) {
+        releaseQuota({ repos, jobId: job.id });
+        throw error;
+      }
+      if (isAudioRequested(payload.chatWaId, payload.requestMessageId)) {
+        releaseQuota({ repos, jobId: job.id });
+        logger.info(
+          { job_id: job.id, source: payload.requestMessageId },
+          'automatic sticker skipped because an explicit audio sticker was requested',
+        );
+        return { skipped: 'explicit-audio' };
+      }
     }
 
     let sourceAcquired = false;
@@ -584,10 +634,6 @@ export function createJobWorker({
       return { disabled: true };
     }
 
-    // Fail before spending CPU on conversion when the bot cannot send a sound
-    // sticker at all. This keeps the promise: no partial sticker, no audio.
-    await assertEmbeddedStickerAvailable();
-
     const reservation = reserveQuota({
       repos,
       config,
@@ -602,9 +648,9 @@ export function createJobWorker({
     let jobFinished = false;
     let cacheKey = null;
     const dir = taskDir(config.paths.tmpDir, job.id);
-    await fs.mkdir(dir, { recursive: true });
 
     try {
+      await fs.mkdir(dir, { recursive: true });
       const source = await sourceForJob(payload);
       sourceAcquired = true;
 
@@ -629,6 +675,10 @@ export function createJobWorker({
           frames: screening.frames,
         };
       }
+
+      // Limits are checked first (above), then NSFW (above), and only now do we
+      // probe the sound-sticker bridge and spend CPU on conversion.
+      await assertEmbeddedStickerAvailable();
 
       const rights = await resolveJobRights(job, payload);
 
@@ -746,16 +796,20 @@ export function createJobWorker({
       return await run(job, ctx);
     } catch (error) {
       const payload = payloadOf(job);
+      // Quota notices are sent by the dead-letter handler, where they share the
+      // same persistent budget as every other terminal notice. Sending them
+      // here too would double-count and could still spam the user.
       const userFacing =
-        isAppError(error) && error.expose && error.code !== 'RATE_LIMITED';
+        isAppError(error) &&
+        error.expose &&
+        error.code !== 'RATE_LIMITED' &&
+        error.code !== 'QUOTA_EXCEEDED';
       // Admin alerts are never user-facing. The dead-letter handler sends the
       // text fallback for a failed NSFW preview instead.
-      if (
-        !payload.adminAlert &&
-        userFacing &&
-        (!isRetryable(error) || error.code === 'QUOTA_EXCEEDED')
-      ) {
-        await notifyUser(job, payload, userMessageFor(error), 'user-error');
+      if (!payload.adminAlert && userFacing && !isRetryable(error)) {
+        await notifyUser(job, payload, userMessageFor(error), 'user-error', {
+          budgetKind: 'error',
+        });
       }
       throw error;
     }
@@ -775,8 +829,16 @@ function deadUserMessage(job, error, payload) {
 
 export function createDeadLetterHandler({ repos, config, logger, queue }) {
   return async function onDead(job, error) {
+    const errorMessage = error?.message ?? job.last_error ?? 'unknown';
     logger.error(
-      { job_id: job.id, type: job.type, err: error?.message ?? job.last_error },
+      {
+        job_id: job.id,
+        type: job.type,
+        attempts: job.attempts,
+        err: errorMessage,
+        stack: error?.stack ?? null,
+        code: error?.code ?? null,
+      },
       'dead letter recorded',
     );
     const payload = (() => {
@@ -828,29 +890,64 @@ export function createDeadLetterHandler({ repos, config, logger, queue }) {
     // A text job is already a reply. If it dies, queueing another text job would
     // create a loop, so only media jobs get a user-facing failure notice.
     const userMessage = deadUserMessage(job, error, payload);
-    if (userMessage) {
-      try {
-        queue.enqueueText({
-          chatWaId: payload.chatWaId,
-          userWaId: payload.userWaId,
-          text: userMessage,
-          // Same key as the worker's early notice. The durable queue dedupes
-          // this, so a user never receives the same error twice.
-          idempotencyKey: `job-notice:${job.id}:user-error`,
-          priority: 8,
-          quotedMessageId: payload.quotedMessageId ?? null,
-        });
-      } catch (enqueueError) {
-        logger.warn({ err: enqueueError.message }, 'failed to queue a user dead-letter notice');
+    const noticeKey = `job-notice:${job.id}:user-error`;
+    // The worker may already have queued this exact notice. Check the durable
+    // key before spending one unit of the user's notice budget.
+    if (userMessage && !queue.hasKey?.(noticeKey)) {
+      const budgetKind = error?.code === 'QUOTA_EXCEEDED' ? 'quota' : 'error';
+      const budget = claimNotice({
+        repos,
+        config,
+        userId: job.user_id,
+        kind: budgetKind,
+      });
+      if (!budget.allowed) {
+        logger.info(
+          { job_id: job.id, kind: budgetKind, sent: budget.sent },
+          'dead-letter user notice suppressed by notice budget',
+        );
+      } else {
+        try {
+          queue.enqueueText({
+            chatWaId: payload.chatWaId,
+            userWaId: payload.userWaId,
+            text: userMessage,
+            // Same key as the worker's early notice. The durable queue dedupes
+            // this, so a user never receives the same error twice.
+            idempotencyKey: noticeKey,
+            priority: 8,
+            quotedMessageId: payload.quotedMessageId ?? null,
+          });
+        } catch (enqueueError) {
+          logger.warn({ err: enqueueError.message }, 'failed to queue a user dead-letter notice');
+        }
       }
     }
 
     if (!config.adminNumbers.length) return;
+
+    // Dead-letter admin alerts can also become spam during an outage. Keep the
+    // full detail in logs/errors.log and cap the WhatsApp alerts.
+    const adminBudget = claimNotice({
+      repos,
+      config,
+      userId: '__dead_letter_admin__',
+      kind: 'admin-dead',
+    });
+    if (!adminBudget.allowed) {
+      logger.warn(
+        { job_id: job.id, sent: adminBudget.sent },
+        'dead-letter admin alert suppressed by notice budget; see errors log',
+      );
+      return;
+    }
+
     const text = [
       '⚠️ مهمة ميتة في بوت الملصقات',
       `النوع: ${job.type}`,
       `المعرف: ${job.id.slice(0, 12)}`,
-      `السبب: ${String(error?.message ?? job.last_error ?? 'unknown').slice(0, 180)}`,
+      `المحاولات: ${Number(job.attempts ?? 0) + 1}`,
+      `السبب: ${String(errorMessage).slice(0, 180)}`,
       payload.chatWaId ? `المحادثة: ${String(payload.chatWaId).slice(0, 6)}***` : null,
     ]
       .filter(Boolean)

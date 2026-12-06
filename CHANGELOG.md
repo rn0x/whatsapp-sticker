@@ -2,6 +2,35 @@
 
 All notable changes to this project are documented here.
 
+## [Unreleased]
+
+### Fixed
+
+- `audio_sticker` jobs no longer crash with `Cannot read properties of undefined
+  (reading 'slice')`; the duplicate check now uses the job's source SHA-256.
+- Animated WebP sources are inspected for NSFW with sharp instead of ffmpeg's
+  WebP decoder, which rejects some valid files with `image data not found`.
+- Oversized stickers are re-encoded through an adaptive ladder of quality,
+  dimension and FPS profiles. If an animated sticker still cannot fit, a static
+  frame is sent instead of failing the job.
+- Audio-sticker covers use the extracted audio duration for animated images too.
+- Exhausted quotas now drop the job immediately instead of deferring it 50 times
+  and sending a duplicate notice on every retry.
+
+### Added
+
+- AUTO-mode burst protection (`AUTO_BURST_*`): extra automatic media is dropped
+  with one notice instead of monopolising the queue.
+- Durable notice budgets (`notice_budget` table): at most 3 quota notices per
+  user/window, plus capped error, rate-limit and dead-letter admin notices.
+- Human-like send pacing (`HUMANIZE_*`): random delays, typing indicators and
+  per-chat serialization.
+- Dedicated `logs/errors.log` JSON error stream with stack traces.
+- `#nsfw approve all` and `#nsfw reject all`, and approval/rejection commands are
+  rendered as inline code inside the review alert for easy copying.
+- Limits → NSFW → bridge/conversion ordering with a quota preflight before media
+  download.
+
 ## [1.0.0] - 2026-12-01
 
 ### Added

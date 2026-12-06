@@ -222,6 +222,43 @@ test('static images and videos are converted into 224x224 RGB frames', { timeout
   }
 });
 
+test('animated WebP files are inspected with sharp instead of the ffmpeg WebP decoder', { timeout: 60_000 }, async () => {
+  const dir = await makeTempDir('nsfw-webp');
+  try {
+    const webp = path.join(dir, 'animated.webp');
+    const result = spawnSync(
+      ffmpegPath,
+      [
+        '-y',
+        '-hide_banner',
+        '-loglevel',
+        'error',
+        '-f',
+        'lavfi',
+        '-i',
+        'testsrc=size=64x64:rate=5:duration=1',
+        '-c:v',
+        'libwebp',
+        '-loop',
+        '0',
+        webp,
+      ],
+      { encoding: 'utf8' },
+    );
+    assert.equal(result.status, 0, result.stderr);
+
+    const frames = await extractNsfwFrames(webp, { mime: 'image/webp', maxFrames: 8 });
+    assert.ok(frames.length >= 2, `expected animated frames, got ${frames.length}`);
+    for (const frame of frames) assert.equal(frame.length, NSFW_FRAME_BYTES);
+    assert.ok(
+      new Set(frames.map((frame) => frame.toString('base64'))).size > 1,
+      'sampled pages must not all be the same frame',
+    );
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
 test('a blocked sticker is held, pinned, and approved exactly once', { timeout: 60_000 }, async () => {
   const { ctx, nsfwService, sender, result, stickerJob } = await blockedContext();
   try {
@@ -245,6 +282,7 @@ test('a blocked sticker is held, pinned, and approved exactly once', { timeout: 
     const alerts = jobsOfType(ctx, adminChat.id, 'nsfw_preview');
     assert.equal(alerts.length, 1);
     assert.match(alerts[0].payload.caption, /#nsfw approve/);
+    assert.match(alerts[0].payload.caption, /`#nsfw approve [0-9a-f]+`/);
     assert.match(alerts[0].payload.caption, new RegExp(review.short_id));
     assert.match(alerts[0].payload.caption, /أُرفق المحتوى الأصلي/);
     assert.match(alerts[0].payload.fallbackText, /تعذّر إرفاق المعاينة/);
@@ -493,6 +531,60 @@ test('#nsfw is admin-only, DM-only, and lists pending reviews', { timeout: 60_00
       return payload.nsfwOverride === true && payload.nsfwReviewId === review.id;
     });
     assert.ok(approvedJob, 'approval enqueues the original sticker job');
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('#nsfw approve all resolves every pending review in one command', { timeout: 60_000 }, async () => {
+  const { ctx, result } = await blockedContext();
+  try {
+    const adminUser = ctx.repos.users.upsert('15550001111@c.us');
+    const adminChat = ctx.repos.chats.upsert('15550001111@c.us', 'private', 'AUTO');
+    await nsfwCommand({
+      repos: ctx.repos,
+      queue: ctx.queue,
+      config: ctx.config,
+      logger: silentLogger(),
+      chatWaId: adminChat.wa_id,
+      userWaId: adminUser.wa_id,
+      user: adminUser,
+      isGroup: false,
+      isGlobalAdmin: true,
+      message: { id: { _serialized: 'admin-bulk-approve' } },
+      command: { name: 'nsfw', args: ['approve', 'all'] },
+    });
+
+    assert.equal(ctx.repos.nsfwReviews.getById(result.reviewId).status, 'approved');
+    const replies = textJobsFor(ctx, adminChat.id);
+    assert.ok(replies.some((reply) => /الموافقة على 1/.test(reply.payload.text)));
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('#nsfw reject all resolves every pending review in one command', { timeout: 60_000 }, async () => {
+  const { ctx, result } = await blockedContext();
+  try {
+    const adminUser = ctx.repos.users.upsert('15550001111@c.us');
+    const adminChat = ctx.repos.chats.upsert('15550001111@c.us', 'private', 'AUTO');
+    await nsfwCommand({
+      repos: ctx.repos,
+      queue: ctx.queue,
+      config: ctx.config,
+      logger: silentLogger(),
+      chatWaId: adminChat.wa_id,
+      userWaId: adminUser.wa_id,
+      user: adminUser,
+      isGroup: false,
+      isGlobalAdmin: true,
+      message: { id: { _serialized: 'admin-bulk-reject' } },
+      command: { name: 'nsfw', args: ['reject', 'all'] },
+    });
+
+    assert.equal(ctx.repos.nsfwReviews.getById(result.reviewId).status, 'rejected');
+    const replies = textJobsFor(ctx, adminChat.id);
+    assert.ok(replies.some((reply) => /الرفض على 1/.test(reply.payload.text)));
   } finally {
     await ctx.cleanup();
   }

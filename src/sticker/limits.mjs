@@ -48,9 +48,54 @@ export function assertInputSize(bytes, config) {
   }
 }
 
-export function attemptProfile(config, attempt) {
-  const quality = Math.max(20, Math.round(config.sticker.quality - (attempt - 1) * 15));
-  const fps = attempt >= 3 ? Math.min(10, config.sticker.fps) : config.sticker.fps;
-  const dimension = attempt >= 3 ? Math.min(384, config.sticker.dimension) : config.sticker.dimension;
-  return { quality, fps, dimension, attempt };
+function evenDimension(value, fallback) {
+  const rounded = Math.round(Number(value) / 2) * 2;
+  if (!Number.isFinite(rounded) || rounded <= 0) return fallback;
+  return Math.max(64, Math.min(1024, rounded));
+}
+
+/**
+ * A descending ladder of conversion profiles. The first profile is the user's
+ * configured quality. Later profiles trade pixels and frame rate for a smaller
+ * file so a sticker always fits WhatsApp's 1 MB limit instead of dying.
+ *
+ * Values are deliberately spread out: a sticker that is 30% too large at
+ * quality 80 will not fit at quality 65 either, so dimensions and FPS must drop
+ * as well.
+ */
+export function buildConversionProfiles(config) {
+  const baseQuality = Math.max(10, Math.min(100, Number(config.sticker.quality) || 80));
+  const baseFps = Math.max(5, Math.min(30, Number(config.sticker.fps) || 15));
+  const baseDimension = evenDimension(config.sticker.dimension, 512);
+
+  const candidates = [
+    { quality: baseQuality, fps: baseFps, dimension: baseDimension },
+    { quality: Math.min(baseQuality, 78), fps: Math.min(baseFps, 12), dimension: baseDimension },
+    { quality: Math.min(baseQuality, 68), fps: Math.min(baseFps, 10), dimension: evenDimension(baseDimension * 0.875, baseDimension) },
+    { quality: Math.min(baseQuality, 58), fps: Math.min(baseFps, 10), dimension: evenDimension(baseDimension * 0.75, baseDimension) },
+    { quality: Math.min(baseQuality, 48), fps: Math.min(baseFps, 8), dimension: evenDimension(baseDimension * 0.625, baseDimension) },
+    { quality: Math.min(baseQuality, 38), fps: Math.min(baseFps, 6), dimension: evenDimension(baseDimension * 0.5, baseDimension) },
+    { quality: 30, fps: Math.min(baseFps, 5), dimension: evenDimension(Math.min(baseDimension, 256), 256) },
+    { quality: 24, fps: Math.min(baseFps, 4), dimension: evenDimension(Math.min(baseDimension, 224), 224) },
+  ];
+
+  const ladder = [];
+  for (const profile of candidates) {
+    const previous = ladder[ladder.length - 1];
+    if (
+      previous &&
+      previous.quality === profile.quality &&
+      previous.fps === profile.fps &&
+      previous.dimension === profile.dimension
+    ) {
+      continue;
+    }
+    ladder.push(profile);
+  }
+  return ladder;
+}
+
+export function attemptProfile(config, attempt, profiles = buildConversionProfiles(config)) {
+  const index = Math.max(0, Math.min(profiles.length - 1, Number(attempt) - 1));
+  return { ...profiles[index], attempt };
 }

@@ -56,13 +56,15 @@ async function sweepMediaCache({ repos, config, logger }) {
 
   const purgedJobs = repos.jobs.purgeFinished(now - 7 * 24 * 60 * 60 * 1000);
   const purgedQuota = repos.quota.cleanup(now);
-  if (removed > 0 || purgedJobs > 0 || purgedQuota > 0) {
+  const purgedNotices = repos.notices?.cleanup(now - 30 * 24 * 60 * 60 * 1000) ?? 0;
+  if (removed > 0 || purgedJobs > 0 || purgedQuota > 0 || purgedNotices > 0) {
     logger.info(
       {
         media_removed: removed,
         media_bytes: totals.bytes,
         jobs_purged: purgedJobs,
         quota_purged: purgedQuota,
+        notices_purged: purgedNotices,
       },
       'maintenance sweep complete',
     );
@@ -257,7 +259,13 @@ async function main() {
   });
 
   process.on('unhandledRejection', (reason) => {
-    logger.error({ err: reason instanceof Error ? reason.message : String(reason) }, 'unhandled rejection');
+    logger.error(
+      {
+        err: reason instanceof Error ? reason.message : String(reason),
+        stack: reason instanceof Error ? reason.stack : null,
+      },
+      'unhandled rejection',
+    );
   });
   process.on('uncaughtException', (error) => {
     logger.fatal({ err: error.message, stack: error.stack }, 'uncaught exception');

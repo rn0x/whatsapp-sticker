@@ -11,7 +11,12 @@ import {
   JobAbortedError,
 } from '../util/errors.mjs';
 import { readFileLimited, removeFile, statSafe } from '../util/media-io.mjs';
-import { classifyMime, assertInputSize, attemptProfile, STICKER_MIME } from './limits.mjs';
+import {
+  classifyMime,
+  assertInputSize,
+  buildConversionProfiles,
+  STICKER_MIME,
+} from './limits.mjs';
 
 export const FFMPEG = ffmpegPath || 'ffmpeg';
 
@@ -106,11 +111,15 @@ async function readSharpMetadata(filePath) {
   }
 }
 
-function framesWithinDuration(metadata, config) {
+function framesWithinDuration(metadata, config, maxDurationSec = null) {
   const maxFrames = Math.max(1, config.sticker.maxFrames);
   const totalPages = Math.max(1, metadata.pages ?? 1);
   const delays = Array.isArray(metadata.delay) ? metadata.delay : [];
-  const maxMs = config.sticker.maxDurationSec * 1000;
+  const durationSec =
+    Number.isFinite(maxDurationSec) && maxDurationSec > 0
+      ? maxDurationSec
+      : config.sticker.maxDurationSec;
+  const maxMs = durationSec * 1000;
   let frames = Math.min(totalPages, maxFrames);
   if (delays.length > 0) {
     let elapsed = 0;
@@ -127,9 +136,13 @@ function framesWithinDuration(metadata, config) {
   return frames;
 }
 
-async function convertWithSharp(inputPath, outputPath, { config, animated, metadata, profile }) {
+async function convertWithSharp(
+  inputPath,
+  outputPath,
+  { config, animated, metadata, profile, maxDurationSec = null },
+) {
   const { dimension, quality } = profile;
-  const frames = animated ? framesWithinDuration(metadata, config) : 1;
+  const frames = animated ? framesWithinDuration(metadata, config, maxDurationSec) : 1;
   let pipeline = sharp(inputPath, {
     failOn: 'error',
     animated: animated || undefined,
@@ -240,88 +253,163 @@ export async function convertToSticker(inputPath, outputPath, options) {
     : family === 'video' || mime === 'image/gif' || (metadata.pages ?? 1) > 1;
   await fs.mkdir(path.dirname(outputPath), { recursive: true });
 
-  let lastError = null;
-  for (let attempt = 1; attempt <= config.sticker.conversionAttempts; attempt += 1) {
-    const profile = attemptProfile(config, attempt);
-    try {
-      if (signal?.aborted) throw new JobAbortedError();
-      const cropVideo = family === 'video';
-      if (animated) {
-        if (family === 'video') {
-          await convertWithFfmpeg(inputPath, outputPath, {
-            config,
-            profile,
-            animated: true,
-            crop: cropVideo,
-            maxDurationSec,
-          });
-        } else {
-          try {
-            await convertWithSharp(inputPath, outputPath, {
-              config,
-              animated: true,
-              metadata,
-              profile,
-            });
-          } catch (error) {
-            logger?.debug({ err: error.message }, 'sharp animated conversion failed, falling back to ffmpeg');
-            await convertWithFfmpeg(inputPath, outputPath, {
-              config,
-              profile,
-              animated: true,
-              crop: cropVideo,
-              maxDurationSec,
-            });
-          }
-        }
-      } else if (family === 'video') {
-        // A single frame is still useful for explicit static-video requests.
+  const cropVideo = family === 'video';
+  const runProfile = async (profile, useAnimated) => {
+    if (signal?.aborted) throw new JobAbortedError();
+    if (useAnimated) {
+      if (family === 'video') {
         await convertWithFfmpeg(inputPath, outputPath, {
           config,
           profile,
-          animated: false,
+          animated: true,
           crop: cropVideo,
           maxDurationSec,
         });
-      } else {
+        return;
+      }
+      try {
         await convertWithSharp(inputPath, outputPath, {
           config,
-          animated: false,
+          animated: true,
           metadata,
           profile,
+          maxDurationSec,
+        });
+      } catch (error) {
+        logger?.debug(
+          { err: error.message },
+          'sharp animated conversion failed, falling back to ffmpeg',
+        );
+        await convertWithFfmpeg(inputPath, outputPath, {
+          config,
+          profile,
+          animated: true,
+          crop: cropVideo,
+          maxDurationSec,
         });
       }
+      return;
+    }
 
-      const outStat = await statSafe(outputPath);
-      if (!outStat?.isFile() || outStat.size === 0) {
-        throw new CorruptMediaError('Conversion produced an empty file');
-      }
-      if (outStat.size > config.sticker.maxBytes) {
-        lastError = new MediaTooLargeError(
-          `Sticker output ${outStat.size} exceeds ${config.sticker.maxBytes}`,
-        );
-        await removeFile(outputPath);
-        logger?.debug(
-          { attempt, bytes: outStat.size, quality: profile.quality, dimension: profile.dimension },
-          'sticker too large, retrying with lower quality',
-        );
-        continue;
-      }
+    if (family === 'video') {
+      // A single frame is still useful for explicit static-video requests.
+      await convertWithFfmpeg(inputPath, outputPath, {
+        config,
+        profile,
+        animated: false,
+        crop: cropVideo,
+        maxDurationSec,
+      });
+      return;
+    }
+
+    await convertWithSharp(inputPath, outputPath, {
+      config,
+      animated: false,
+      metadata,
+      profile,
+      maxDurationSec,
+    });
+  };
+
+  const acceptOutput = async (profile, attempt, outputAnimated, fallback = null) => {
+    const outStat = await statSafe(outputPath);
+    if (!outStat?.isFile() || outStat.size === 0) {
+      throw new CorruptMediaError('Conversion produced an empty file');
+    }
+    if (outStat.size > config.sticker.maxBytes) {
+      await removeFile(outputPath);
       return {
+        tooLarge: true,
+        error: new MediaTooLargeError(
+          `Sticker output ${outStat.size} exceeds ${config.sticker.maxBytes}`,
+          {
+            userMessage:
+              'تعذّر ضغط الوسائط إلى الحجم المسموح للملصق. جرّب مقطعًا أقصر أو صورة أصغر.',
+          },
+        ),
+        bytes: outStat.size,
+        profile,
+        attempt,
+      };
+    }
+    return {
+      tooLarge: false,
+      result: {
         outputPath,
         bytes: outStat.size,
         mime: STICKER_MIME,
-        animated,
+        animated: outputAnimated,
         attempts: attempt,
         sourceMime: mime,
-      };
+        fallback,
+        quality: profile.quality,
+        dimension: profile.dimension,
+        fps: profile.fps,
+      },
+    };
+  };
+
+  const profiles = buildConversionProfiles(config);
+  let lastError = null;
+  let lastProfile = profiles[profiles.length - 1];
+
+  for (let index = 0; index < profiles.length; index += 1) {
+    const profile = profiles[index];
+    lastProfile = profile;
+    const attempt = index + 1;
+    try {
+      await runProfile(profile, animated);
+      const outcome = await acceptOutput(profile, attempt, animated);
+      if (!outcome.tooLarge) return outcome.result;
+      lastError = outcome.error;
+      logger?.debug(
+        {
+          attempt,
+          bytes: outcome.bytes,
+          max_bytes: config.sticker.maxBytes,
+          quality: profile.quality,
+          dimension: profile.dimension,
+          fps: profile.fps,
+        },
+        'sticker too large, retrying with a smaller profile',
+      );
     } catch (error) {
       lastError = error;
       await removeFile(outputPath);
       if (error instanceof JobAbortedError) throw error;
-      if (error.code === 'MEDIA_TOO_LARGE') throw error;
-      if (attempt >= config.sticker.conversionAttempts) break;
-      logger?.debug({ attempt, err: error.message }, 'sticker conversion attempt failed');
+      logger?.debug(
+        { attempt, err: error.message, quality: profile.quality, dimension: profile.dimension },
+        'sticker conversion attempt failed',
+      );
+    }
+  }
+
+  // Last resort: an animated sticker that cannot fit at any profile is sent as
+  // a static frame instead of failing the whole job. A static 224x224 WebP is
+  // only tens of kilobytes, so it always fits under the 1 MB limit.
+  if (animated) {
+    try {
+      const profile = lastProfile;
+      await runProfile(profile, false);
+      const outcome = await acceptOutput(profile, profiles.length + 1, false, 'static');
+      if (!outcome.tooLarge) {
+        logger?.warn(
+          {
+            bytes: outcome.result.bytes,
+            quality: profile.quality,
+            dimension: profile.dimension,
+          },
+          'animated sticker could not fit the size limit; sent a static fallback sticker',
+        );
+        return outcome.result;
+      }
+      lastError = outcome.error;
+    } catch (error) {
+      lastError = error;
+      await removeFile(outputPath);
+      if (error instanceof JobAbortedError) throw error;
+      logger?.warn({ err: error.message }, 'static sticker fallback failed');
     }
   }
 

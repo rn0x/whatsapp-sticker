@@ -38,6 +38,7 @@ export function testConfig(dir, overrides = {}) {
     RL_GROUP_BURST: '1000',
     RL_GLOBAL_PER_MIN: '1000',
     RL_GLOBAL_BURST: '1000',
+    HUMANIZE_SENDS: 'false',
     ...overrides,
   };
   return loadConfig(env);
