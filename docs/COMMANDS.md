@@ -47,7 +47,7 @@ treated as ordinary chat.
 
 ## Command details
 
-### `#sticker` (aliases: `sticker`, `s`)
+### `#sticker` (alias: `#s`)
 
 Converts the attached media in the current message, or the message you replied
 to. An explicit command is the only way to convert media.
@@ -59,7 +59,7 @@ Examples:
 
 ```
 (reply to a photo) #sticker
-(attach a GIF with caption) s
+(attach a GIF with caption) #s
 #sticker
 ```
 
