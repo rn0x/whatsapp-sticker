@@ -1,5 +1,6 @@
 import { replyText, messageIdOf } from './helpers.mjs';
 import { hasConvertibleMedia, isAudioMedia } from '../whatsapp/triggers.mjs';
+import { claimMediaCommand } from '../domain/command-claims.mjs';
 
 export async function stickerCommand(ctx) {
   const current = ctx.message;
@@ -26,6 +27,15 @@ export async function stickerCommand(ctx) {
   const requestId = messageIdOf(current);
   const targetId = messageIdOf(target);
   const kind = isAudioMedia(target) ? 'audio' : 'visual';
+
+  if (!claimMediaCommand('sticker', ctx.chatWaId, targetId)) {
+    ctx.logger.info(
+      { chat_wa_id: ctx.chatWaId, source: targetId },
+      'duplicate sticker command ignored',
+    );
+    return { handled: true, queued: false, duplicate: true };
+  }
+
   const { job, created } = ctx.queue.enqueue({
     idempotencyKey: `ingest:${ctx.chatWaId}:${ctx.userWaId}:${requestId}`,
     chatWaId: ctx.chatWaId,
@@ -50,5 +60,5 @@ export async function stickerCommand(ctx) {
     { job_id: job.id, type: kind, created, media_source: targetId ? 'message' : 'unknown' },
     'sticker request accepted',
   );
-  return { handled: true, queued: true, jobId: job.id };
+  return { handled: true, queued: created, jobId: job.id, duplicate: !created };
 }

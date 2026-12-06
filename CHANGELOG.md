@@ -16,8 +16,11 @@ All notable changes to this project are documented here.
 - Audio-sticker covers use the extracted audio duration for animated images too.
 - Exhausted quotas now drop the job immediately instead of deferring it 50 times
   and sending a duplicate notice on every retry.
-- A double-tapped `#audio` command no longer creates two ingest jobs, two
-  acknowledgements or two sound-sticker sends for the same video.
+- A double-tapped `#audio` or `#sticker` command no longer creates two ingest
+  jobs, two acknowledgements or two media sends for the same source.
+- A pending normal sticker is cancelled when `#audio` is requested for the same
+  image/video before the normal sticker is sent, avoiding two stickers for one
+  source.
 - Missing `WWebJS` helpers during sound-sticker preparation are treated as a
   safe retryable failure (nothing was sent yet) instead of an immediate dead
   letter.

@@ -437,6 +437,7 @@ export function createJobWorker({
       Boolean(payload.automatic) &&
       config.features.audioExperimental &&
       String(payload.sourceMime ?? '').startsWith('video/');
+    const sourceRef = payload.sourceMessageId ?? payload.requestMessageId;
 
     // Layer 1: limits. Reserve quota before any waiting, downloading, NSFW
     // screening, or conversion work.
@@ -460,10 +461,10 @@ export function createJobWorker({
         releaseQuota({ repos, jobId: job.id });
         throw error;
       }
-      if (isAudioRequested(payload.chatWaId, payload.requestMessageId)) {
+      if (isAudioRequested(payload.chatWaId, sourceRef)) {
         releaseQuota({ repos, jobId: job.id });
         logger.info(
-          { job_id: job.id, source: payload.requestMessageId },
+          { job_id: job.id, source: sourceRef },
           'automatic sticker skipped because an explicit audio sticker was requested',
         );
         return { skipped: 'explicit-audio' };
@@ -479,6 +480,17 @@ export function createJobWorker({
     try {
       const source = await sourceForJob(payload);
       sourceAcquired = true;
+
+      // If the user already asked for the sound version, do not spend CPU on a
+      // normal sticker that would be cancelled right before sending.
+      if (isAudioRequested(payload.chatWaId, sourceRef)) {
+        logger.info(
+          { job_id: job.id, source: sourceRef },
+          'sticker cancelled before conversion because an audio sticker was requested',
+        );
+        jobFinished = true;
+        return { skipped: 'explicit-audio' };
+      }
 
       const screening = await screenSource({
         nsfwService,
@@ -505,10 +517,13 @@ export function createJobWorker({
       const rights = await resolveJobRights(job, payload);
       const output = await buildStickerOutput(job, payload, ctx, source);
 
-      if (automaticVideo && isAudioRequested(payload.chatWaId, payload.requestMessageId)) {
+      // This applies to explicit #sticker requests too: if an #audio request
+      // for the same source arrived while the sticker was being prepared, send
+      // only the sound sticker instead of two stickers for one video.
+      if (isAudioRequested(payload.chatWaId, sourceRef)) {
         logger.info(
-          { job_id: job.id, source: payload.requestMessageId },
-          'automatic sticker send cancelled because an explicit audio sticker was requested',
+          { job_id: job.id, source: sourceRef },
+          'sticker send cancelled because an explicit audio sticker was requested',
         );
         jobFinished = true;
         return { skipped: 'explicit-audio' };

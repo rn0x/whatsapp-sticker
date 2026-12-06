@@ -9,6 +9,7 @@ import { createTestDb, makeTempDir, testConfig } from './helpers/db.mjs';
 import { createJobWorker } from '../src/queue/worker.mjs';
 import { convertToSticker } from '../src/sticker/pipeline.mjs';
 import { Cooldown } from '../src/domain/dedup.mjs';
+import { markAudioRequested, resetAudioRequests } from '../src/domain/audio-requests.mjs';
 
 sharp.cache(false);
 
@@ -170,6 +171,56 @@ test('corrupt media produces a user-facing error and never crashes the worker', 
     const payload = JSON.parse(textJobs[0].payload_json);
     assert.match(payload.text, /تعذّر|غير مدعوم/);
   } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('a normal sticker is cancelled when the same source was requested as audio', { timeout: 60_000 }, async () => {
+  const ctx = await createTestDb({
+    users: ['audio-cancel@c.us'],
+    chats: [['audio-cancel-chat@c.us', 'private', 'AUTO']],
+  });
+  try {
+    resetAudioRequests();
+    const png = await pngBase64();
+    const service = fakeService({ data: png, mimetype: 'image/png' });
+    const sender = recordingSender();
+    const worker = createJobWorker({
+      service,
+      repos: ctx.repos,
+      queue: ctx.queue,
+      sender,
+      config: ctx.config,
+      logger: { debug() {}, info() {}, warn() {}, error() {} },
+      audioService: { async processAudioSticker() { return { mode: 'disabled' }; } },
+      cooldown: new Cooldown(),
+    });
+
+    const { job: ingest } = ctx.queue.enqueue({
+      idempotencyKey: 'audio-cancel-ingest',
+      chatWaId: 'audio-cancel-chat@c.us',
+      userWaId: 'audio-cancel@c.us',
+      type: 'ingest',
+      payload: {
+        sourceMessageId: 'audio-cancel-source',
+        requestMessageId: 'audio-cancel-request',
+        kind: 'visual',
+        automatic: false,
+        skipRateLimit: true,
+        chatWaId: 'audio-cancel-chat@c.us',
+        userWaId: 'audio-cancel@c.us',
+      },
+    });
+    const ingestResult = await worker(ingest, { signal: new AbortController().signal });
+    const stickerJob = ctx.repos.jobs.getById(ingestResult.stickerJobId);
+
+    markAudioRequested('audio-cancel-chat@c.us', 'audio-cancel-source');
+    const result = await worker(stickerJob, { signal: new AbortController().signal });
+
+    assert.equal(result.skipped, 'explicit-audio');
+    assert.equal(sender.calls.stickers, 0, 'the normal sticker must not be sent');
+  } finally {
+    resetAudioRequests();
     await ctx.cleanup();
   }
 });
