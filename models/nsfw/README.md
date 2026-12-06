@@ -10,13 +10,15 @@ Place the quantized ONNX model here:
 models/nsfw/nsfw_image_detection_26_quantized_model.onnx
 ```
 
-The file is intentionally **not committed to git** (see `.gitignore`). It is a
-large (~83 MiB) gated model; obtain it from:
+The file is **included in this repository** (~83 MiB, below GitHub's 100 MiB
+per-file limit) so a fresh clone works without an extra download step. It can
+also be obtained from:
 
 - <https://huggingface.co/Falconsai/nsfw_image_detection_26>
 
-You must accept the model gate on Hugging Face before downloading. Keep the
-file name exactly as above, or set `NSFW_MODEL_PATH` to its absolute path.
+The upstream copy is gated on Hugging Face; accept the gate there before
+downloading it manually. Keep the file name exactly as above, or set
+`NSFW_MODEL_PATH` to its absolute path.
 
 - SHA-256 (the copy used during development):
   `B37592545DD0CCDD9F01AD96B08EBCA09DA8EABDE3593FD8EE5713369F8ACE50`

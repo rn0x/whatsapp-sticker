@@ -19,6 +19,9 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- The quantized NSFW ONNX model (83 MiB, Apache-2.0) is now tracked in the
+  repository, so a fresh clone can start the NSFW filter without a manual
+  download.
 - `docker-compose.image.yml` for running an imported/pre-built image without a
   local build step.
 - AUTO-mode burst protection (`AUTO_BURST_*`): extra automatic media is dropped

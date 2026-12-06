@@ -51,9 +51,9 @@ binary classifier.
 > single source of truth. The bot refuses to start unless the file contains
 > exactly one `nsfw` label, and the startup log prints the chosen index.
 
-The `.onnx` file is **not committed** (it is large and behind a Hugging Face
-gate). See `models/nsfw/README.md` for download instructions, the license, and
-the hash. A Git LFS pointer or an incomplete file is detected at startup with a
+The `.onnx` file is **tracked in this repository** (~83 MiB). See
+`models/nsfw/README.md` for the license and hash; the upstream Hugging Face copy
+is gated. A Git LFS pointer or an incomplete file is detected at startup with a
 clear error instead of silently loading broken weights.
 
 ## Configuration

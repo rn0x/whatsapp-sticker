@@ -30,10 +30,8 @@ build/
 # Internal build plan — keep local, do not publish
 plan.md
 
-# ---------------------------------------------------------------------------
-# NSFW model weights - large and gated, fetch locally
-# ---------------------------------------------------------------------------
-models/nsfw/*.onnx
+# The quantized NSFW ONNX weights are tracked in this repository (~83 MiB,
+# below GitHub's 100 MiB per-file limit). Do not ignore models/nsfw/*.onnx.
 
 # ---------------------------------------------------------------------------
 # Logs and OS/editor noise

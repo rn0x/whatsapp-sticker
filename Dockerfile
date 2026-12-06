@@ -52,9 +52,9 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json ./
 COPY src ./src
-# Labels and the optional ONNX weights. The weights are not in git; download
-# them into models/nsfw/ before `docker build`, or bind-mount the directory and
-# set NSFW_MODEL_PATH. See docs/NSFW_FILTER.md.
+# Labels and the quantized ONNX weights. The weights are tracked in this
+# repository (~83 MiB); a bind mount is still supported for custom models.
+# See docs/NSFW_FILTER.md.
 COPY models ./models
 
 # The bot runs as the unprivileged `node` user. Both persistent directories must

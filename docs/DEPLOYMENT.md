@@ -42,20 +42,20 @@ npm run audit   # production dependency audit (may exit non-zero; see README)
 ### NSFW model (enabled by default)
 
 The bot refuses to start unscreened when `NSFW_FILTER_ENABLED=true` and the
-classifier cannot load. Download the quantized ONNX weights into
-`models/nsfw/nsfw_image_detection_26_quantized_model.onnx` and keep
-`models/nsfw/labels.json` next to them:
+classifier cannot load. The quantized ONNX weights are included in the
+repository at `models/nsfw/nsfw_image_detection_26_quantized_model.onnx`, next
+to `models/nsfw/labels.json`. If you use an archive that omits large files, put
+the same two files there or download them manually:
 
 ```bash
-# after accepting the gate on Hugging Face
+# the upstream copy is behind a Hugging Face gate
 huggingface-cli download Falconsai/nsfw_image_detection_26 \
   --include "*.onnx" --local-dir models/nsfw
 # rename the file if the download uses a different name
 ```
 
 See `models/nsfw/README.md` for the expected file name, SHA-256, license and the
-2026 label-order warning (`0 = nsfw, 1 = normal`). The weights are gitignored and
-are not included in the repository.
+2026 label-order warning (`0 = nsfw, 1 = normal`).
 
 To run without the filter, explicitly set `NSFW_FILTER_ENABLED=false`. The
 startup log then warns that visual media will not be screened. Do not disable it

@@ -235,8 +235,8 @@ The filter is fail-closed. The log line includes the actual reason:
   `models/nsfw/nsfw_image_detection_26_quantized_model.onnx` in the project or
   set `NSFW_MODEL_PATH`. See `models/nsfw/README.md`.
 - **`Git LFS pointer` / `too small`** — the file is not the real weights.
-  Download it again (accept the Hugging Face gate) or run `git lfs pull` if your
-  copy tracks it with LFS.
+  Restore it from git (`git checkout -- models/nsfw/nsfw_image_detection_26_quantized_model.onnx`)
+  or download it from Hugging Face after accepting the gate.
 - **`NSFW labels file`** — `labels.json` is missing, invalid JSON, or does not
   contain exactly one `"nsfw"` label. The 2026 model is
   `{ "0": "nsfw", "1": "normal" }`.
