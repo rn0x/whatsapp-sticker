@@ -7,6 +7,7 @@
  * message and expires quickly so a genuine retry after a failure still works.
  */
 const claims = new Map();
+const bursts = new Map();
 const MAX_ENTRIES = 5_000;
 
 export function claimMediaCommand(
@@ -29,6 +30,33 @@ export function claimMediaCommand(
   return true;
 }
 
+/**
+ * Collapse a burst of commands from one user/chat. WhatsApp albums deliver each
+ * media item as a separate message with the same caption (`#audio`), which used
+ * to create one job per item and therefore multiple stickers for one visible
+ * command. The first command in the window wins; the rest are ignored.
+ */
+export function claimCommandBurst(
+  kind,
+  chatWaId,
+  userWaId,
+  now = Date.now(),
+  windowMs = 3_000,
+) {
+  if (!chatWaId || !userWaId) return true;
+  const key = `${kind}:${chatWaId}:${userWaId}`;
+  const last = bursts.get(key) ?? 0;
+  if (now - last < Math.max(500, windowMs)) return false;
+  bursts.set(key, now);
+  if (bursts.size > MAX_ENTRIES) {
+    for (const [entry, value] of bursts) {
+      if (now - value >= windowMs) bursts.delete(entry);
+    }
+  }
+  return true;
+}
+
 export function resetMediaCommandClaims() {
   claims.clear();
+  bursts.clear();
 }

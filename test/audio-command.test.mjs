@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import { createTestDb, silentLogger } from './helpers/db.mjs';
 import { audioCommand } from '../src/commands/audio.mjs';
 import { resetAudioRequests } from '../src/domain/audio-requests.mjs';
+import { resetMediaCommandClaims } from '../src/domain/command-claims.mjs';
 
 beforeEach(() => {
   resetAudioRequests();
+  resetMediaCommandClaims();
 });
 
 function commandContext(ctx, message, quotedMessage = null) {
@@ -134,7 +136,7 @@ test('two #audio commands targeting the same video create one job', async () => 
   }
 });
 
-test('two different audio requests get one acknowledgement, not two', async () => {
+test('an album-like burst of #audio captions is collapsed into one job and one ack', async () => {
   const ctx = await createTestDb({
     users: ['audio-chat@c.us'],
     chats: [['audio-chat@c.us', 'private', 'AUTO']],
@@ -148,11 +150,16 @@ test('two different audio requests get one acknowledgement, not two', async () =
       commandContext(ctx, mediaMessage({ id: 'audio-different-source-2', type: 'video' })),
     );
     assert.equal(first.queued, true);
-    assert.equal(second.queued, true);
+    assert.equal(second.queued, false);
+    assert.equal(second.duplicate, true);
 
     const chat = ctx.repos.chats.getByWaId('audio-chat@c.us');
     const jobs = ctx.repos.jobs.listByChat(chat.id, 20);
-    assert.equal(jobs.filter((job) => job.type === 'ingest').length, 2);
+    assert.equal(
+      jobs.filter((job) => job.type === 'ingest').length,
+      1,
+      'one album/command burst must create one ingest job',
+    );
     const acks = jobs
       .filter((job) => job.type === 'text')
       .map((job) => JSON.parse(job.payload_json))

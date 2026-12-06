@@ -44,6 +44,34 @@ function mediaMessage({ id, type = 'image', hasMedia = true, body = '#sticker' }
   };
 }
 
+test('an album-like burst of #sticker captions creates one ingest job', async () => {
+  const ctx = await createTestDb({
+    users: ['sticker-chat@c.us'],
+    chats: [['sticker-chat@c.us', 'private', 'AUTO']],
+  });
+  try {
+    resetMediaCommandClaims();
+    const first = await stickerCommand(
+      commandContext(ctx, mediaMessage({ id: 'sticker-burst-source-1' })),
+    );
+    const second = await stickerCommand(
+      commandContext(ctx, mediaMessage({ id: 'sticker-burst-source-2' })),
+    );
+    assert.equal(first.queued, true);
+    assert.equal(second.queued, false);
+    assert.equal(second.duplicate, true);
+
+    const chat = ctx.repos.chats.getByWaId('sticker-chat@c.us');
+    const ingests = ctx.repos.jobs
+      .listByChat(chat.id, 20)
+      .filter((job) => job.type === 'ingest');
+    assert.equal(ingests.length, 1, 'one album burst must create one ingest job');
+  } finally {
+    resetMediaCommandClaims();
+    await ctx.cleanup();
+  }
+});
+
 test('a double-tapped #sticker command creates only one ingest job', async () => {
   const ctx = await createTestDb({
     users: ['sticker-chat@c.us'],

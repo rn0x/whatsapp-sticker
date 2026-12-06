@@ -1,6 +1,6 @@
 import { replyText, messageIdOf } from './helpers.mjs';
 import { hasConvertibleMedia, isAudioMedia } from '../whatsapp/triggers.mjs';
-import { claimMediaCommand } from '../domain/command-claims.mjs';
+import { claimCommandBurst, claimMediaCommand } from '../domain/command-claims.mjs';
 
 export async function stickerCommand(ctx) {
   const current = ctx.message;
@@ -27,6 +27,16 @@ export async function stickerCommand(ctx) {
   const requestId = messageIdOf(current);
   const targetId = messageIdOf(target);
   const kind = isAudioMedia(target) ? 'audio' : 'visual';
+
+  // Albums repeat the same caption for every image/video. Collapse them into a
+  // single command instead of sending one sticker per album item.
+  if (!claimCommandBurst('sticker', ctx.chatWaId, ctx.userWaId)) {
+    ctx.logger.info(
+      { chat_wa_id: ctx.chatWaId, source: targetId },
+      'sticker command burst collapsed',
+    );
+    return { handled: true, queued: false, duplicate: true };
+  }
 
   if (!claimMediaCommand('sticker', ctx.chatWaId, targetId)) {
     ctx.logger.info(

@@ -23,6 +23,9 @@ All notable changes to this project are documented here.
 - Audio requests are deduplicated by content hash and the "processing" ack is
   throttled, so duplicate WhatsApp events cannot send two sound stickers or two
   identical acknowledgement bubbles.
+- WhatsApp albums repeat the same caption on each item. `#audio`/`#sticker`
+  captions in a short burst are now collapsed into one command, so a two-video
+  album no longer produces two stickers for one visible caption.
 - A pending normal sticker is cancelled when `#audio` is requested for the same
   image/video before the normal sticker is sent, avoiding two stickers for one
   source.

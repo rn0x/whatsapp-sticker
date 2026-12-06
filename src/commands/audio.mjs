@@ -5,6 +5,7 @@ import {
   claimAudioCommand,
   markAudioRequested,
 } from '../domain/audio-requests.mjs';
+import { claimCommandBurst } from '../domain/command-claims.mjs';
 
 export async function audioCommand(ctx) {
   const current = ctx.message;
@@ -40,6 +41,16 @@ export async function audioCommand(ctx) {
   // the source before enqueueing so that job can recognise the explicit audio
   // request and avoid sending a second, normal sticker.
   markAudioRequested(ctx.chatWaId, targetId);
+
+  // WhatsApp albums deliver each video as a separate message, all carrying the
+  // same caption (#audio). Only the first command in a short burst should win.
+  if (!claimCommandBurst('audio', ctx.chatWaId, ctx.userWaId)) {
+    ctx.logger.info(
+      { chat_wa_id: ctx.chatWaId, source: targetId },
+      'audio command burst collapsed',
+    );
+    return { handled: true, queued: false, duplicate: true };
+  }
 
   // A double tap or a WhatsApp redelivery must not produce two acks and two
   // sound stickers for one video. The claim is keyed by the source message, so
