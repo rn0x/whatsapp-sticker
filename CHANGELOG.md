@@ -19,6 +19,8 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- `docker-compose.image.yml` for running an imported/pre-built image without a
+  local build step.
 - AUTO-mode burst protection (`AUTO_BURST_*`): extra automatic media is dropped
   with one notice instead of monopolising the queue.
 - Durable notice budgets (`notice_budget` table): at most 3 quota notices per

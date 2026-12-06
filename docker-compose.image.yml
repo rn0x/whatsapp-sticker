@@ -1,0 +1,64 @@
+# Run a pre-built/imported image without rebuilding anything.
+#
+#   docker load -i sticker-bot-1.0.0.tar.gz
+#   docker compose -f docker-compose.image.yml up -d
+#
+# The image must already exist locally as whatsapp-sticker-bot:1.0.0.
+# Keep .env next to this file; it is read at runtime and is not baked into the
+# image. Volumes are identical to docker-compose.yml.
+
+services:
+  sticker-bot:
+    image: whatsapp-sticker-bot:1.0.0
+    container_name: sticker-bot
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    environment:
+      NODE_ENV: production
+      DATA_DIR: /app/data
+      AUTH_DATA_PATH: /app/.wwebjs_auth
+      PUPPETEER_EXECUTABLE_PATH: /usr/bin/chromium
+      CHROME_NO_SANDBOX: "true"
+      ENABLE_HTTP: "true"
+      HTTP_HOST: 0.0.0.0
+      HTTP_PORT: "3000"
+      LOG_PRETTY: "false"
+      LOG_ERROR_FILE: /app/logs/errors.log
+
+    ports:
+      - "3000:3000"
+
+    volumes:
+      - sticker-data:/app/data
+      - sticker-auth:/app/.wwebjs_auth
+      - sticker-logs:/app/logs
+
+    shm_size: "1gb"
+    stop_grace_period: 45s
+
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 180s
+      retries: 3
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  sticker-data:
+  sticker-auth:
+  sticker-logs:

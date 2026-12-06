@@ -129,6 +129,33 @@ docker compose up -d
 (The exact volume name is `<project>_sticker-auth`; check
 `docker volume ls`.)
 
+### Import a pre-built image (no build on the server)
+
+If the image was built elsewhere and exported with `docker save`:
+
+```bash
+docker load -i sticker-bot-1.0.0.tar.gz
+cd /www/wwwroot/whatsapp-sticker
+docker compose -f docker-compose.image.yml up -d
+```
+
+`docker-compose.image.yml` uses `image: whatsapp-sticker-bot:1.0.0` and has no
+`build:` section, so Docker will never try to rebuild or pull it. The image must
+exist locally and `.env` must be next to the compose file.
+
+### Build on the server instead (small upload)
+
+If uploading a 1.3 GB image is slow, upload only the source and the 87 MB NSFW
+model, then build on the server:
+
+```bash
+cd /www/wwwroot/whatsapp-sticker
+docker compose up -d --build
+```
+
+This uses the normal `docker-compose.yml` and the `Dockerfile` in the project.
+The first build takes several minutes; later builds reuse cached layers.
+
 #### NSFW model in Docker
 
 The build copies `models/` into the image. Two supported options:
