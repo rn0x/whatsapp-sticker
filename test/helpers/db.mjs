@@ -39,6 +39,7 @@ export function testConfig(dir, overrides = {}) {
     RL_GLOBAL_PER_MIN: '1000',
     RL_GLOBAL_BURST: '1000',
     HUMANIZE_SENDS: 'false',
+    ENABLE_AUTO_MEDIA: 'true',
     ...overrides,
   };
   return loadConfig(env);

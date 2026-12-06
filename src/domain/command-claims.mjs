@@ -41,7 +41,7 @@ export function claimCommandBurst(
   chatWaId,
   userWaId,
   now = Date.now(),
-  windowMs = 3_000,
+  windowMs = 10_000,
 ) {
   if (!chatWaId || !userWaId) return true;
   const key = `${kind}:${chatWaId}:${userWaId}`;

@@ -203,8 +203,11 @@ export function createRouter({ service, repos, queue, sender, config, logger }) 
     const memberName = messageSenderName(message);
     const botName = clientBotName(service.getClient());
 
+    // When automatic media is disabled, every chat behaves as COMMAND_ONLY
+    // regardless of a previously stored AUTO mode. Commands always pass.
+    const effectiveMode = config.features.autoMedia ? chat.mode : 'COMMAND_ONLY';
     const processable = shouldProcess({
-      mode: chat.mode,
+      mode: effectiveMode,
       hasCommand: Boolean(command),
       isGroup,
       mentioned,
@@ -346,7 +349,7 @@ export function createRouter({ service, repos, queue, sender, config, logger }) 
       return;
     }
 
-    if (hasMedia) {
+    if (hasMedia && config.features.autoMedia) {
       // Burst protection applies to automatic conversion only. Explicit
       // #sticker/#audio commands deliberately bypass it so a user can always
       // convert one chosen file.

@@ -128,7 +128,15 @@ const envSchema = z.object({
   NOTICE_ERROR_WINDOW_MIN: int(60, { min: 1, max: 10_080 }),
   NOTICE_ADMIN_DEAD_MAX: int(20, { min: 1, max: 500 }),
 
-  MAX_INPUT_MB: int(16, { min: 1, max: 256 }),
+  // A durable claim is written immediately before a sticker is handed to
+  // WhatsApp. The exact key stops the same content; the short burst key stops
+  // album items/redeliveries even when their message ids differ.
+  SEND_DEDUPE_TTL_MINUTES: int(10, { min: 1, max: 1_440 }),
+  AUDIO_SEND_BURST_SECONDS: int(15, { min: 1, max: 300 }),
+  STICKER_SEND_BURST_SECONDS: int(5, { min: 1, max: 300 }),
+  COMMAND_BURST_SECONDS: int(10, { min: 1, max: 300 }),
+
+  MAX_INPUT_MB: int(100, { min: 1, max: 256 }),
   STICKER_MAX_BYTES: int(1_048_576, { min: 65_536, max: 8_388_608 }),
   STICKER_DIMENSION: int(512, { min: 64, max: 1024 }),
   STICKER_MAX_DURATION_SEC: int(6, { min: 1, max: 15 }),
@@ -143,8 +151,15 @@ const envSchema = z.object({
   DEFAULT_STICKER_CATEGORIES: z.string().default('🙂,⭐'),
   MAX_RIGHTS_LENGTH: int(64, { min: 1, max: 128 }),
 
-  DEFAULT_PRIVATE_MODE: z.enum(['AUTO', 'COMMAND_ONLY', 'MENTION_ONLY', 'OFF']).default('AUTO'),
-  DEFAULT_GROUP_MODE: z.enum(['AUTO', 'COMMAND_ONLY', 'MENTION_ONLY', 'OFF']).default('COMMAND_ONLY'),
+  // When false, media is never converted automatically in private chats or
+  // groups. Only explicit #sticker/#audio commands work.
+  ENABLE_AUTO_MEDIA: bool(false),
+  DEFAULT_PRIVATE_MODE: z
+    .enum(['AUTO', 'COMMAND_ONLY', 'MENTION_ONLY', 'OFF'])
+    .default('COMMAND_ONLY'),
+  DEFAULT_GROUP_MODE: z
+    .enum(['AUTO', 'COMMAND_ONLY', 'MENTION_ONLY', 'OFF'])
+    .default('COMMAND_ONLY'),
   WELCOME_IN_GROUPS: bool(true),
   WELCOME_COOLDOWN_HOURS: int(24, { min: 1, max: 720 }),
 
@@ -304,10 +319,17 @@ function buildConfig(raw, overrides = {}) {
       welcomeCooldownMs: raw.WELCOME_COOLDOWN_HOURS * 60 * 60 * 1000,
     }),
     features: Object.freeze({
+      autoMedia: raw.ENABLE_AUTO_MEDIA,
       audioStickers: raw.ENABLE_AUDIO_STICKERS,
       audioExperimental: raw.AUDIO_STICKER_EXPERIMENTAL,
       audioMaxDurationSec: raw.AUDIO_MAX_DURATION_SEC,
       audioMaxBytes: raw.AUDIO_MAX_BYTES,
+    }),
+    sends: Object.freeze({
+      ttlMs: raw.SEND_DEDUPE_TTL_MINUTES * 60_000,
+      audioBurstMs: raw.AUDIO_SEND_BURST_SECONDS * 1_000,
+      stickerBurstMs: raw.STICKER_SEND_BURST_SECONDS * 1_000,
+      commandBurstMs: raw.COMMAND_BURST_SECONDS * 1_000,
     }),
     nsfw: Object.freeze({
       enabled: raw.NSFW_FILTER_ENABLED,

@@ -1,5 +1,9 @@
 # Commands
 
+> Automatic media conversion is **disabled by default**
+> (`ENABLE_AUTO_MEDIA=false`). Media is only converted when the user sends
+> `#sticker` or `#audio`, in private chats and groups alike.
+
 Commands are **English-only**. The bot's replies, welcome text and errors are
 **Arabic**. Command names are case-insensitive and must start with `#`; a
 plain `audio` or `sticker` is ordinary text/caption, not a command. Surrounding

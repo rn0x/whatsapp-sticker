@@ -30,7 +30,15 @@ export async function stickerCommand(ctx) {
 
   // Albums repeat the same caption for every image/video. Collapse them into a
   // single command instead of sending one sticker per album item.
-  if (!claimCommandBurst('sticker', ctx.chatWaId, ctx.userWaId)) {
+  if (
+    !claimCommandBurst(
+      'sticker',
+      ctx.chatWaId,
+      ctx.userWaId,
+      Date.now(),
+      ctx.config.sends.commandBurstMs,
+    )
+  ) {
     ctx.logger.info(
       { chat_wa_id: ctx.chatWaId, source: targetId },
       'sticker command burst collapsed',

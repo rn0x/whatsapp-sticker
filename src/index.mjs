@@ -57,7 +57,14 @@ async function sweepMediaCache({ repos, config, logger }) {
   const purgedJobs = repos.jobs.purgeFinished(now - 7 * 24 * 60 * 60 * 1000);
   const purgedQuota = repos.quota.cleanup(now);
   const purgedNotices = repos.notices?.cleanup(now - 30 * 24 * 60 * 60 * 1000) ?? 0;
-  if (removed > 0 || purgedJobs > 0 || purgedQuota > 0 || purgedNotices > 0) {
+  const purgedSends = repos.sends?.cleanup(now - 7 * 24 * 60 * 60 * 1000) ?? 0;
+  if (
+    removed > 0 ||
+    purgedJobs > 0 ||
+    purgedQuota > 0 ||
+    purgedNotices > 0 ||
+    purgedSends > 0
+  ) {
     logger.info(
       {
         media_removed: removed,
@@ -65,6 +72,7 @@ async function sweepMediaCache({ repos, config, logger }) {
         jobs_purged: purgedJobs,
         quota_purged: purgedQuota,
         notices_purged: purgedNotices,
+        sends_purged: purgedSends,
       },
       'maintenance sweep complete',
     );

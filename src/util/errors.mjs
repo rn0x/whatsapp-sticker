@@ -56,7 +56,7 @@ export class MediaTooLargeError extends AppError {
   constructor(message = 'Media too large', options = {}) {
     super(message, {
       code: 'MEDIA_TOO_LARGE',
-      userMessage: options.userMessage ?? 'حجم الملف كبير جدًا. الحد الأقصى هو 16 ميغابايت.',
+      userMessage: options.userMessage ?? 'حجم الملف كبير جدًا. الحد الأقصى هو 100 ميغابايت.',
       expose: true,
       ...options,
     });

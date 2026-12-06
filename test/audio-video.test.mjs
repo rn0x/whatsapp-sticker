@@ -287,7 +287,10 @@ test('two ingest events for the same audio content create one audio job', { time
       },
     });
     const result = await worker(job, { signal: new AbortController().signal });
-    assert.equal(result.skipped, 'duplicate-audio-content');
+    assert.ok(
+      ['duplicate-audio-content', 'duplicate-audio-burst'].includes(result.skipped),
+      `expected a duplicate audio skip, got ${result.skipped}`,
+    );
 
     const chat = ctx.repos.chats.getByWaId('video-audio-chat@c.us');
     const audioJobs = ctx.repos.jobs

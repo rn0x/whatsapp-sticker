@@ -18,6 +18,13 @@ All notable changes to this project are documented here.
   and sending a duplicate notice on every retry.
 - Commands now require the `#` prefix. Plain `audio`/`sticker` text or a video
   caption is treated as ordinary text, never as a command.
+- Automatic conversion is disabled by default (`ENABLE_AUTO_MEDIA=false`):
+  private chats and groups are command-only unless auto is explicitly enabled.
+- The maximum input size is now 100 MiB (was 16 MiB), so longer videos are no
+  longer rejected before conversion.
+- A durable `send_ledger` claims outgoing stickers immediately before send. It
+  prevents duplicates from retries, album items, redeliveries and multiple jobs
+  (exact content plus a short per-chat burst for sound stickers).
 - A double-tapped `#audio` or `#sticker` command no longer creates two ingest
   jobs, two acknowledgements or two media sends for the same source.
 - Audio requests are deduplicated by content hash and the "processing" ack is

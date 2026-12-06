@@ -6,6 +6,7 @@ import { createNsfwReviewsRepo } from './nsfw_reviews.mjs';
 import { createNoticeRepo } from './notices.mjs';
 import { createQuotaRepo } from './quota.mjs';
 import { createRateLimitRepo } from './rate_limits.mjs';
+import { createSendsRepo } from './sends.mjs';
 import { createSettingsRepo } from './settings.mjs';
 import { createUsersRepo } from './users.mjs';
 
@@ -19,6 +20,7 @@ export function createRepositories(db) {
     mediaCache: createMediaCacheRepo(db),
     nsfwReviews: createNsfwReviewsRepo(db),
     notices: createNoticeRepo(db),
+    sends: createSendsRepo(db),
     settings: createSettingsRepo(db),
     audit: createAuditRepo(db),
   };
@@ -33,6 +35,7 @@ export {
   createNoticeRepo,
   createQuotaRepo,
   createRateLimitRepo,
+  createSendsRepo,
   createSettingsRepo,
   createUsersRepo,
 };

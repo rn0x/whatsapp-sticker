@@ -44,7 +44,15 @@ export async function audioCommand(ctx) {
 
   // WhatsApp albums deliver each video as a separate message, all carrying the
   // same caption (#audio). Only the first command in a short burst should win.
-  if (!claimCommandBurst('audio', ctx.chatWaId, ctx.userWaId)) {
+  if (
+    !claimCommandBurst(
+      'audio',
+      ctx.chatWaId,
+      ctx.userWaId,
+      Date.now(),
+      ctx.config.sends.commandBurstMs,
+    )
+  ) {
     ctx.logger.info(
       { chat_wa_id: ctx.chatWaId, source: targetId },
       'audio command burst collapsed',

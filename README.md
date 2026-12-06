@@ -113,7 +113,8 @@
 - **حماية من السبام**: حد للرسائل المتتابعة تلقائيًا، حدود إشعارات متينة (3
   تنبيهات كحد أقصى للحصة)، وإرسال بشري متدرّج (تأخير عشوائي + مؤشر كتابة +
   تسلسل لكل محادثة) لتقليل بصمة البوت وتخفيف مخاطر الحظر.
-- **أوضاع مجموعات**: `OFF | MENTION_ONLY | COMMAND_ONLY | AUTO` قابلة للتغيير فورًا.
+- **أوامر فقط افتراضيًا**: `ENABLE_AUTO_MEDIA=false` يمنع أي تحويل تلقائي في الخاص أو المجموعات؛ يعمل البوت فقط عبر `#sticker` و`#audio`. يمكن تفعيل AUTO صراحةً عند الحاجة.
+- **أوضاع مجموعات**: `OFF | MENTION_ONLY | COMMAND_ONLY | AUTO` قابلة للتغيير فورًا (AUTO يتطلب `ENABLE_AUTO_MEDIA=true`).
 - **حقوق**: `stickerName`/`stickerAuthor` بتوريث مستخدم > مجموعة > عام.
 - **ترحيب عربي مرة واحدة** وأوامر إنجليزية فقط.
 - **مراقبة**: `/healthz`, `/readyz`, `/metrics` وسجلات pino منظمة.
@@ -166,7 +167,10 @@ docker compose logs -f sticker-bot
 | `DEFAULT_GROUP_MODE` | `COMMAND_ONLY` | وضع المجموعات |
 | `WORKER_CONCURRENCY` | `0` | 0 = تلقائي حسب أنوية المعالج |
 | `MAX_INFLIGHT_PER_USER` | `2` | عدالة الجدولة |
-| `MAX_INPUT_MB` | `16` | أقصى حجم إدخال |
+| `MAX_INPUT_MB` | `100` | أقصى حجم إدخال |
+| `ENABLE_AUTO_MEDIA` | `false` | تعطيل التحويل التلقائي كليًا؛ الأوامر فقط |
+| `SEND_DEDUPE_TTL_MINUTES` | `10` | مدة منع إعادة إرسال نفس المحتوى |
+| `AUDIO_SEND_BURST_SECONDS` | `15` | منع أكثر من ملصق صوتي لنفس المحادثة خلال هذه المدة |
 | `STICKER_MAX_BYTES` | `1048576` | أقصى حجم ملصق |
 | `ENABLE_HTTP` | `true` | خادم الصحة والمقاييس |
 | `ENABLE_AUDIO_STICKERS` | `false` | معالجة صوتية تلقائية تجريبية — أمر `#audio` يعمل دائمًا |

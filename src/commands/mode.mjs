@@ -13,6 +13,14 @@ export async function modeCommand(ctx) {
     );
     return { handled: true };
   }
+  if (mode === MODES.AUTO && !ctx.config.features.autoMedia) {
+    replyText(
+      ctx,
+      'التحويل التلقائي معطّل في هذا البوت. استخدم `#sticker` أو `#audio` على الوسائط المطلوبة.',
+      { suffix: 'mode-auto-disabled' },
+    );
+    return { handled: true, mode: ctx.chat.mode };
+  }
   const chat = ctx.repos.chats.setMode(ctx.chat.id, mode);
   ctx.repos.audit.record({
     actorId: ctx.user.id,

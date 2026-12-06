@@ -244,6 +244,26 @@ export function createJobWorker({
           throw new QuotaExceededError(retryAfterMs);
         }
       }
+
+      // Stop a second album item before downloading it. This prevents the
+      // second copy from producing a second ack or a misleading "file too
+      // large" error when the first item is already being processed.
+      const audioIngestBurst =
+        payload.kind === 'audio' || payload.kind === 'video_audio';
+      if (
+        audioIngestBurst &&
+        cooldown?.isDuplicate(
+          `audio-ingest-burst:${job.user_id}:${job.chat_id}`,
+          config.sends.audioBurstMs,
+        )
+      ) {
+        logger.info(
+          { job_id: job.id, chat_id: job.chat_id },
+          'duplicate audio ingest burst skipped',
+        );
+        return { skipped: 'duplicate-audio-burst' };
+      }
+
       source = await downloadSource(job, payload);
       const automatic = Boolean(payload.automatic);
       if (automatic && config.rateLimit.cooldownSeconds > 0) {
@@ -392,6 +412,32 @@ export function createJobWorker({
       mime: payload.sourceMime,
       sha256: payload.sourceSha256,
     };
+  }
+
+  function claimStickerSend(job, sourceSha256, kind, burstMs) {
+    const entries = [
+      {
+        key: `send:${kind}:${job.chat_id}:${job.user_id}:${sourceSha256}`,
+        ttlMs: config.sends.ttlMs,
+        chatId: job.chat_id,
+        userId: job.user_id,
+        sourceSha256,
+        kind,
+        jobId: job.id,
+      },
+    ];
+    if (burstMs > 0) {
+      entries.push({
+        key: `send-burst:${kind}:${job.chat_id}:${job.user_id}`,
+        ttlMs: burstMs,
+        chatId: job.chat_id,
+        userId: job.user_id,
+        sourceSha256,
+        kind,
+        jobId: job.id,
+      });
+    }
+    return repos.sends.claimMany(entries);
   }
 
   async function buildStickerOutput(
@@ -560,6 +606,27 @@ export function createJobWorker({
         );
         jobFinished = true;
         return { skipped: 'explicit-audio' };
+      }
+
+      if (payload.automatic) {
+        const sendClaim = claimStickerSend(
+          job,
+          source.sha256,
+          'sticker',
+          config.sends.stickerBurstMs,
+        );
+        if (!sendClaim.claimed) {
+          logger.info(
+            {
+              job_id: job.id,
+              existing_job: sendClaim.existing?.job_id ?? null,
+              reason: 'duplicate automatic sticker send',
+            },
+            'duplicate automatic sticker send suppressed',
+          );
+          jobFinished = true;
+          return { deduplicated: true, reason: 'duplicate sticker send' };
+        }
       }
 
       cacheKey = output.cacheKey;
@@ -762,6 +829,8 @@ export function createJobWorker({
       }
 
       let result;
+      let activeSendClaim = null;
+      try {
       if (payload.sourceKind === 'video_audio') {
         // Extract the audio first so the animated cover can use the same
         // duration. Otherwise a 6s cover loops while a 9s audio keeps playing.
@@ -788,6 +857,24 @@ export function createJobWorker({
         cacheKey = output.cacheKey;
         repos.mediaCache.acquire(cacheKey);
         outputAcquired = true;
+
+        activeSendClaim = claimStickerSend(
+          job,
+          source.sha256,
+          'audio',
+          config.sends.audioBurstMs,
+        );
+        if (!activeSendClaim.claimed) {
+          logger.info(
+            {
+              job_id: job.id,
+              existing_job: activeSendClaim.existing?.job_id ?? null,
+            },
+            'duplicate audio send suppressed',
+          );
+          jobFinished = true;
+          return { deduplicated: true, reason: 'duplicate audio send' };
+        }
 
         result = await sendEmbeddedSoundSticker(job, payload, {
           rights,
@@ -816,6 +903,24 @@ export function createJobWorker({
           return { disabled: true };
         }
 
+        activeSendClaim = claimStickerSend(
+          job,
+          source.sha256,
+          'audio',
+          config.sends.audioBurstMs,
+        );
+        if (!activeSendClaim.claimed) {
+          logger.info(
+            {
+              job_id: job.id,
+              existing_job: activeSendClaim.existing?.job_id ?? null,
+            },
+            'duplicate audio send suppressed',
+          );
+          jobFinished = true;
+          return { deduplicated: true, reason: 'duplicate audio send' };
+        }
+
         result = await sendEmbeddedSoundSticker(job, payload, {
           rights,
           stickerPath: audioResult.stickerPath,
@@ -824,6 +929,14 @@ export function createJobWorker({
           audioDuration: audioResult.audioDuration,
           audioBytes: audioResult.audioBytes,
         });
+      }
+      } catch (error) {
+        // Preparation fails before sendMessage, so the claim can be released
+        // safely and the queue can retry without risking a duplicate.
+        if (error instanceof SoundStickerPreparationError && activeSendClaim?.keys) {
+          repos.sends.release(activeSendClaim.keys);
+        }
+        throw error;
       }
 
       consumeQuota({ repos, jobId: job.id });
