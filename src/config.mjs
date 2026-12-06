@@ -101,13 +101,6 @@ const envSchema = z.object({
   RL_GLOBAL_BURST: int(120, { min: 1 }),
   RL_COOLDOWN_SECONDS: int(3, { min: 0, max: 600 }),
 
-  // Protect the bot from a user who drops 20-100 media files at once in AUTO
-  // mode. Once the burst cap is crossed, automatic conversions pause for the
-  // user for a cool-down period instead of filling the queue and the CPU.
-  AUTO_BURST_MAX_MESSAGES: int(6, { min: 1, max: 500 }),
-  AUTO_BURST_WINDOW_SEC: int(60, { min: 5, max: 3_600 }),
-  AUTO_BURST_COOLDOWN_SEC: int(300, { min: 10, max: 86_400 }),
-
   // Human-like pacing reduces the "bot" fingerprint of instant, identical
   // replies. All delays are randomized between the min and max values.
   HUMANIZE_SENDS: bool(true),
@@ -151,19 +144,9 @@ const envSchema = z.object({
   DEFAULT_STICKER_CATEGORIES: z.string().default('🙂,⭐'),
   MAX_RIGHTS_LENGTH: int(64, { min: 1, max: 128 }),
 
-  // When false, media is never converted automatically in private chats or
-  // groups. Only explicit #sticker/#audio commands work.
-  ENABLE_AUTO_MEDIA: bool(false),
-  DEFAULT_PRIVATE_MODE: z
-    .enum(['AUTO', 'COMMAND_ONLY', 'MENTION_ONLY', 'OFF'])
-    .default('COMMAND_ONLY'),
-  DEFAULT_GROUP_MODE: z
-    .enum(['AUTO', 'COMMAND_ONLY', 'MENTION_ONLY', 'OFF'])
-    .default('COMMAND_ONLY'),
   WELCOME_IN_GROUPS: bool(true),
   WELCOME_COOLDOWN_HOURS: int(24, { min: 1, max: 720 }),
 
-  ENABLE_AUDIO_STICKERS: bool(false),
   AUDIO_STICKER_EXPERIMENTAL: bool(true),
   AUDIO_MAX_DURATION_SEC: int(10, { min: 1, max: 60 }),
   AUDIO_MAX_BYTES: int(1_048_576, { min: 32_768, max: 16_777_216 }),
@@ -270,11 +253,6 @@ function buildConfig(raw, overrides = {}) {
         global: Object.freeze({ perMinute: raw.RL_GLOBAL_PER_MIN, burst: raw.RL_GLOBAL_BURST }),
       }),
     }),
-    spam: Object.freeze({
-      burstMax: raw.AUTO_BURST_MAX_MESSAGES,
-      burstWindowMs: raw.AUTO_BURST_WINDOW_SEC * 1_000,
-      burstCooldownMs: raw.AUTO_BURST_COOLDOWN_SEC * 1_000,
-    }),
     humanize: Object.freeze({
       enabled: raw.HUMANIZE_SENDS,
       delayMinMs: Math.min(raw.HUMAN_DELAY_MIN_MS, raw.HUMAN_DELAY_MAX_MS),
@@ -312,15 +290,11 @@ function buildConfig(raw, overrides = {}) {
         .filter(Boolean),
       maxLength: raw.MAX_RIGHTS_LENGTH,
     }),
-    modes: Object.freeze({
-      defaultPrivate: raw.DEFAULT_PRIVATE_MODE,
-      defaultGroup: raw.DEFAULT_GROUP_MODE,
-      welcomeInGroups: raw.WELCOME_IN_GROUPS,
-      welcomeCooldownMs: raw.WELCOME_COOLDOWN_HOURS * 60 * 60 * 1000,
+    welcome: Object.freeze({
+      inGroups: raw.WELCOME_IN_GROUPS,
+      cooldownMs: raw.WELCOME_COOLDOWN_HOURS * 60 * 60 * 1000,
     }),
     features: Object.freeze({
-      autoMedia: raw.ENABLE_AUTO_MEDIA,
-      audioStickers: raw.ENABLE_AUDIO_STICKERS,
       audioExperimental: raw.AUDIO_STICKER_EXPERIMENTAL,
       audioMaxDurationSec: raw.AUDIO_MAX_DURATION_SEC,
       audioMaxBytes: raw.AUDIO_MAX_BYTES,

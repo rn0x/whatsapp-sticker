@@ -12,11 +12,9 @@ This is the most important caveat in the project.
 `stickerCategories` in `sendMediaAsSticker`. **It has no official
 `stickerAudio` option.** The bot does not pretend otherwise:
 
-- `ENABLE_AUDIO_STICKERS` defaults to `false`. Automatic audio messages receive
-  a polite Arabic notice and are not converted.
-- The explicit `#audio` (or `#sound`) command is available on demand even when
-  automatic processing is off. Reply to a video or voice note with it, or attach
-  the media with the command as a caption.
+- There is no automatic audio processing. The explicit `#audio` (or `#sound`)
+  command is the only audio path. Reply to a video or voice note with it, or
+  attach the media with the command as a caption.
 - With `AUDIO_STICKER_EXPERIMENTAL=true` (default), `#audio` probes internal
   WhatsApp Web modules and uploads the extracted Opus/OGG audio through
   `client.pupPage.evaluate`. It then attaches the uploaded audio reference to the
@@ -87,12 +85,6 @@ AUDIO_STICKER_EXPERIMENTAL=false
 
 In that case `#audio` replies that sound stickers are unavailable, while
 `#sticker` continues to work normally.
-
-To allow automatic audio processing as well as explicit `#audio`:
-
-```dotenv
-ENABLE_AUDIO_STICKERS=true
-```
 
 Watch for `embedded sound sticker send failed` and `keeping the bridge enabled
 for the next attempt` in logs. Do not document or advertise audio stickers as a
@@ -401,17 +393,11 @@ design; explicit `#sticker` is not affected.
 - Add the number to `ADMIN_NUMBERS` as a global fallback.
 - If `getChatById` fails transiently, admin checks fail closed; retry.
 
-### Mode changes have no effect
+### Media is ignored
 
-`chats.mode` is updated immediately and read on every message, so no restart is
-needed. Verify with:
-
-```bash
-sqlite3 data/bot.sqlite "SELECT wa_id, mode FROM chats WHERE type='group';"
-```
-
-Remember that `COMMAND_ONLY` intentionally ignores plain media; use `#sticker`
-or `#mode auto`.
+The bot is command-only. Plain media and plain captions are intentionally
+ignored; send `#sticker` or `#audio` with the media, or reply to it with the
+command. There is no automatic mode to enable.
 
 ### Welcome not received
 
@@ -426,9 +412,9 @@ or `#mode auto`.
 
 ### Rights look wrong
 
-Effective rights are **user > group > global**, independently for name and
-author. `#rights` shows the source. `#rights default` clears only personal
-rights; group rights remain until a group admin changes them with `#group`.
+Effective rights are **user > member display name > bot display name > global**,
+independently for name and author. `#rights` shows the source. `#rights default`
+clears only that user's personal rights; it never affects anyone else.
 
 ## HTTP, readiness and metrics
 

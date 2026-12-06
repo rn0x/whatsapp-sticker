@@ -138,11 +138,6 @@ async function main() {
     getClient: () => service.getClient(),
   });
   await audioService.init();
-  if (!config.features.audioStickers) {
-    logger.info(
-      'automatic audio stickers are disabled; explicit #audio still tries the embedded sound-sticker path and reports a clear error when it cannot send',
-    );
-  }
   if (config.features.audioExperimental) {
     logger.info(
       'embedded sound-sticker bridge is enabled; #audio sends only the sound sticker and never a sticker/voice fallback',

@@ -4,6 +4,17 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- Removed per-chat modes (`OFF`, `MENTION_ONLY`, `COMMAND_ONLY`, `AUTO`) and the
+  `#mode` command. The bot is now command-only in private chats and groups:
+  media is converted only by `#sticker` / `#audio`, and plain media or text is
+  ignored. The automatic-media burst guard and its `AUTO_BURST_*` settings were
+  removed with it.
+- Removed the `#group name` / `#group author` command and group-level rights.
+  Rights are personal again: `#name` / `#author` per user, with the member
+  display name, bot display name and `DEFAULT_STICKER_*` values as fallbacks.
+
 ### Fixed
 
 - `audio_sticker` jobs no longer crash with `Cannot read properties of undefined
@@ -18,8 +29,6 @@ All notable changes to this project are documented here.
   and sending a duplicate notice on every retry.
 - Commands now require the `#` prefix. Plain `audio`/`sticker` text or a video
   caption is treated as ordinary text, never as a command.
-- Automatic conversion is disabled by default (`ENABLE_AUTO_MEDIA=false`):
-  private chats and groups are command-only unless auto is explicitly enabled.
 - The maximum input size is now 100 MiB (was 16 MiB), so longer videos are no
   longer rejected before conversion.
 - A durable `send_ledger` claims outgoing stickers immediately before send. It

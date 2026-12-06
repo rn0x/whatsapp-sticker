@@ -89,7 +89,7 @@ test('a group receives at most one welcome per cooldown window', async () => {
   }
 });
 
-test('a COMMAND_ONLY group gets its welcome on the first non-command message', async () => {
+test('a group gets its welcome on the first non-command message', async () => {
   const ctx = await createTestDb({
     users: ['member@c.us'],
     chats: [['group-welcome@g.us', 'group', 'COMMAND_ONLY']],
@@ -273,9 +273,8 @@ test('the first #help sends one message and a second help is throttled', async (
   }
 });
 
-test('a private message in COMMAND_ONLY still receives the one-time welcome', async () => {
+test('a plain private message still receives the one-time welcome', async () => {
   const ctx = await createTestDb({
-    overrides: { DEFAULT_PRIVATE_MODE: 'COMMAND_ONLY' },
     users: ['command-only-chat@c.us'],
     chats: [['command-only-chat@c.us', 'private', 'COMMAND_ONLY']],
   });

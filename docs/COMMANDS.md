@@ -1,8 +1,8 @@
 # Commands
 
-> Automatic media conversion is **disabled by default**
-> (`ENABLE_AUTO_MEDIA=false`). Media is only converted when the user sends
-> `#sticker` or `#audio`, in private chats and groups alike.
+> The bot is **command-only**. Media is only converted when the user sends
+> `#sticker` or `#audio`, in private chats and groups alike. There is no
+> automatic conversion and no per-chat mode.
 
 Commands are **English-only**. The bot's replies, welcome text and errors are
 **Arabic**. Command names are case-insensitive and must start with `#`; a
@@ -17,9 +17,6 @@ treated as ordinary chat.
 #author <text>
 #rights
 #rights default
-#group name <text>
-#group author <text>
-#mode off | auto | mention | command
 #status
 #help
 #stats
@@ -34,8 +31,6 @@ treated as ordinary chat.
 | `#audio` / `#sound` | ✅ | ✅ | ✅ | ✅ |
 | `#name`, `#author` | ✅ | ✅ (own rights) | ✅ (own rights) | ✅ |
 | `#rights`, `#rights default` | ✅ | ✅ | ✅ | ✅ |
-| `#group name`, `#group author` | ❌ | ❌ | ✅ | ✅ |
-| `#mode` | ❌ | ❌ | ✅ | ✅ |
 | `#status` | ✅ | ✅ | ✅ | ✅ |
 | `#help` | ✅ | ✅ | ✅ | ✅ |
 | `#stats` | ✅ DM only | ❌ | ❌ | ✅ |
@@ -55,11 +50,10 @@ treated as ordinary chat.
 ### `#sticker` (aliases: `sticker`, `s`)
 
 Converts the attached media in the current message, or the message you replied
-to. An explicit command is the only way to convert in `COMMAND_ONLY` groups.
+to. An explicit command is the only way to convert media.
 
 Accepted inputs: image (JPEG/PNG/WebP/AVIF/BMP/TIFF), GIF, video, or an audio
-message (routed to the automatic audio-sticker path; use `#audio` to request it
-explicitly even when automatic processing is disabled).
+message (routed to the audio-sticker path; use `#audio` to request sound).
 
 Examples:
 
@@ -71,7 +65,7 @@ Examples:
 
 With no usable media it replies with usage instructions and does not enqueue
 anything. When media is found, an `ingest` job is queued. The explicit command
-passes the router rate limiter once and bypasses the automatic-media cooldown.
+passes the router rate limiter once.
 
 A normal video or `#sticker` on a video produces an animated WebP sticker
 **without audio**. Use `#audio` when the sound should be preserved.
@@ -83,8 +77,8 @@ message, either attached to the command message or quoted in a reply.
 
 ```
 (reply to a video with sound) #audio
-(attach a voice note with caption) audio
-(reply to a voice note) sound
+(attach a voice note with caption) #audio
+(reply to a voice note) #sound
 ```
 
 `whatsapp-web.js@1.34.8` has no official `stickerAudio` option, so the bot uses
@@ -107,9 +101,9 @@ not retried, so the user never receives a duplicate. A transient failure does
 not permanently disable the bridge; it is re-probed on reconnect and on the
 next attempt.
 
-The explicit command works even when `ENABLE_AUDIO_STICKERS=false`; that flag
-only controls automatic handling of incoming audio messages.
-`AUDIO_STICKER_EXPERIMENTAL=true` (default) enables the bridge attempt; set it
+`#audio` is the only audio path; there is no automatic handling of incoming
+audio messages. `AUDIO_STICKER_EXPERIMENTAL=true` (default) enables the bridge
+attempt; set it
 to `false` to disable it, in which case `#audio` replies that sound stickers are
 unavailable. The bridge is not an official API and may break after a WhatsApp
 Web update. The output is still subject to quota and the normal job pipeline.
@@ -135,39 +129,14 @@ Sets **your personal** author metadata. Same validation rules as `#name`.
 
 ### `#rights`
 
-Shows the effective name and author, their source (`personal` / `group` /
-`global`), the categories, and the current global defaults.
+Shows the effective name and author, their source (`personal` / `member` /
+`bot` / `global`), the categories, and the current global defaults.
 
 ### `#rights default`
 
-Clears your personal name and author. The next sticker falls back to group
-rights (in a group) or global defaults. It does **not** clear group rights; use
-`#group` for that.
-
-### `#group name <text>` / `#group author <text>`
-
-Group-admin only. Sets the group-level fallback used by members who have not set
-personal rights. Both changes are written to `audit_log`.
-
-```
-#group name Team Stickers
-#group author Team Admins
-```
-
-### `#mode <value>`
-
-Group-admin only. Changes the group mode immediately in `chats.mode` and writes
-an audit entry. No restart is needed.
-
-| Input | Stored mode | Behaviour |
-|---|---|---|
-| `off` | `OFF` | No automatic media conversion. Commands still work so an admin can recover the group. |
-| `auto` | `AUTO` | Every image/video/GIF/audio message is processed, subject to rate limits and cooldown. |
-| `mention` | `MENTION_ONLY` | Media is processed only when the bot is mentioned or you reply to a bot message. |
-| `command` | `COMMAND_ONLY` | Media is only converted with `#sticker`. |
-
-Unknown values return usage help. Aliases `mention_only` and `command_only` are
-accepted internally but the documented forms are the four above.
+Clears your personal name and author. The next sticker falls back to your member
+display name (for the pack name), the bot display name (for the author), or the
+global defaults. It does **not** affect anyone else's rights.
 
 ### `#status`
 
@@ -175,8 +144,7 @@ Shows:
 
 - your rolling 24-hour quota (`used / limit`, remaining),
 - the number of your jobs currently running,
-- queued/running/retrying/succeeded/dead counts,
-- the group mode in group chats.
+- queued/running/retrying/succeeded/dead counts.
 
 ### `#help`
 
@@ -238,36 +206,24 @@ ready-to-copy approve/reject commands as its caption, so the admin can see what
 they are deciding on. If WhatsApp cannot send the preview, the bot falls back to
 a text-only alert that says the preview could not be attached.
 
-## Modes and implicit behaviour
+## Command-only behaviour
 
-Default modes:
+There are no per-chat modes. In private chats and groups alike:
 
-- Private chats: `AUTO` (`DEFAULT_PRIVATE_MODE`)
-- Groups: `COMMAND_ONLY` (`DEFAULT_GROUP_MODE`)
+- media without `#sticker` or `#audio` is ignored;
+- text without a recognised `#` command is ignored;
+- there is no mention-based or automatic conversion path.
 
-Mode policy for **media**:
-
-| Mode | Private | Group |
-|---|---|---|
-| `AUTO` | process automatically | process automatically |
-| `COMMAND_ONLY` | only `#sticker` / `#audio` | only `#sticker` / `#audio` |
-| `MENTION_ONLY` | only `#sticker` / `#audio` | process when mentioned or replying to the bot |
-| `OFF` | only `#sticker` / `#audio` | only `#sticker` / `#audio` |
-
-Explicit commands are processed in **every** mode, including `OFF`. This is a
-deliberate recovery path: a group that was switched off can always be restored
-with `#mode auto`.
-
-Automatic processing is also subject to the rolling quota, the three token
-buckets and the short duplicate-media cooldown. When a limit rejects automatic
-media, the job is deferred rather than dropped; the user is not spammed.
+Commands are subject to the rolling quota and the three token buckets. When a
+limit rejects a command, the job is deferred rather than dropped; the user is
+not spammed.
 
 ## Onboarding
 
 The first **private** message from a new user triggers a one-time welcome,
-including plain text that the mode policy would otherwise ignore. If that first
-message is `#help`, only the help reply is sent: the user is marked as onboarded
-but the separate welcome job is suppressed, because both texts are identical.
+including plain text. If that first message is `#help`, only the help reply is
+sent: the user is marked as onboarded but the separate welcome job is
+suppressed, because both texts are identical.
 `#help` remains available on demand with a 60-second per-user cooldown.
 
 In groups, one welcome is sent per group per `WELCOME_COOLDOWN_HOURS` (24h

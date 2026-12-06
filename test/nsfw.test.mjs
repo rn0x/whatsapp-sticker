@@ -466,7 +466,7 @@ test('#nsfw is admin-only, DM-only, and lists pending reviews', { timeout: 60_00
   const { ctx, result } = await blockedContext();
   try {
     const adminUser = ctx.repos.users.upsert('15550001111@c.us');
-    const adminChat = ctx.repos.chats.upsert('15550001111@c.us', 'private', 'AUTO');
+    const adminChat = ctx.repos.chats.upsert('15550001111@c.us', 'private');
     const base = {
       repos: ctx.repos,
       queue: ctx.queue,
@@ -540,7 +540,7 @@ test('#nsfw approve all resolves every pending review in one command', { timeout
   const { ctx, result } = await blockedContext();
   try {
     const adminUser = ctx.repos.users.upsert('15550001111@c.us');
-    const adminChat = ctx.repos.chats.upsert('15550001111@c.us', 'private', 'AUTO');
+    const adminChat = ctx.repos.chats.upsert('15550001111@c.us', 'private');
     await nsfwCommand({
       repos: ctx.repos,
       queue: ctx.queue,
@@ -567,7 +567,7 @@ test('#nsfw reject all resolves every pending review in one command', { timeout:
   const { ctx, result } = await blockedContext();
   try {
     const adminUser = ctx.repos.users.upsert('15550001111@c.us');
-    const adminChat = ctx.repos.chats.upsert('15550001111@c.us', 'private', 'AUTO');
+    const adminChat = ctx.repos.chats.upsert('15550001111@c.us', 'private');
     await nsfwCommand({
       repos: ctx.repos,
       queue: ctx.queue,

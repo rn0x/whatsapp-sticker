@@ -20,40 +20,29 @@ test('getGlobalRights returns config defaults when settings are empty', () => {
 
 const EMPTY_SETTINGS = { get: () => undefined };
 
-test('resolveRights prefers user custom name over group and defaults', () => {
+test('resolveRights prefers user custom rights over defaults', () => {
   const user = { sticker_name: 'My Name', sticker_author: 'My Author' };
-  const chat = { sticker_name: 'Group Name', sticker_author: 'Group Author' };
-  const rights = resolveRights({ user, chat, settings: EMPTY_SETTINGS, config: BASE_CONFIG, memberName: 'Alice', botName: 'Bob' });
+  const rights = resolveRights({ user, settings: EMPTY_SETTINGS, config: BASE_CONFIG, memberName: 'Alice', botName: 'Bob' });
   assert.equal(rights.name.value, 'My Name');
   assert.equal(rights.name.source, 'user');
   assert.equal(rights.author.value, 'My Author');
   assert.equal(rights.author.source, 'user');
 });
 
-test('resolveRights falls back to group custom when user has none', () => {
-  const user = {};
-  const chat = { type: 'group', sticker_name: 'Group Name', sticker_author: 'Group Author' };
-  const rights = resolveRights({ user, chat, settings: EMPTY_SETTINGS, config: BASE_CONFIG, memberName: 'Alice', botName: 'Bob' });
-  assert.equal(rights.name.value, 'Group Name');
-  assert.equal(rights.name.source, 'group');
-  assert.equal(rights.author.value, 'Group Author');
-  assert.equal(rights.author.source, 'group');
-});
-
-test('resolveRights uses member display name when no user or group override exists', () => {
-  const rights = resolveRights({ user: {}, chat: {}, settings: EMPTY_SETTINGS, config: BASE_CONFIG, memberName: 'Alice', botName: 'Bob' });
+test('resolveRights uses member display name when no user override exists', () => {
+  const rights = resolveRights({ user: {}, settings: EMPTY_SETTINGS, config: BASE_CONFIG, memberName: 'Alice', botName: 'Bob' });
   assert.equal(rights.name.value, 'Alice');
   assert.equal(rights.name.source, 'member');
 });
 
 test('resolveRights uses bot display name for author when no override exists', () => {
-  const rights = resolveRights({ user: {}, chat: {}, settings: EMPTY_SETTINGS, config: BASE_CONFIG, memberName: 'Alice', botName: 'Bob' });
+  const rights = resolveRights({ user: {}, settings: EMPTY_SETTINGS, config: BASE_CONFIG, memberName: 'Alice', botName: 'Bob' });
   assert.equal(rights.author.value, 'Bob');
   assert.equal(rights.author.source, 'bot');
 });
 
 test('resolveRights falls back to config defaults when names are unavailable', () => {
-  const rights = resolveRights({ user: {}, chat: {}, settings: EMPTY_SETTINGS, config: BASE_CONFIG, memberName: null, botName: null });
+  const rights = resolveRights({ user: {}, settings: EMPTY_SETTINGS, config: BASE_CONFIG, memberName: null, botName: null });
   assert.equal(rights.name.value, 'Default Pack');
   assert.equal(rights.name.source, 'global');
   assert.equal(rights.author.value, 'Default Author');
@@ -62,17 +51,9 @@ test('resolveRights falls back to config defaults when names are unavailable', (
 
 test('resolveRights respects user override even if member/bot names exist', () => {
   const user = { sticker_name: 'User Set' };
-  const rights = resolveRights({ user, chat: {}, settings: EMPTY_SETTINGS, config: BASE_CONFIG, memberName: 'Alice', botName: 'Bob' });
+  const rights = resolveRights({ user, settings: EMPTY_SETTINGS, config: BASE_CONFIG, memberName: 'Alice', botName: 'Bob' });
   assert.equal(rights.name.value, 'User Set');
   assert.equal(rights.author.source, 'bot');
-});
-
-test('resolveRights respects group override as second priority', () => {
-  const user = {};
-  const chat = { type: 'group', sticker_author: 'Group Set' };
-  const rights = resolveRights({ user, chat, settings: EMPTY_SETTINGS, config: BASE_CONFIG, memberName: 'Alice', botName: 'Bob' });
-  assert.equal(rights.author.value, 'Group Set');
-  assert.equal(rights.author.source, 'group');
 });
 
 test('messageSenderName extracts the first non-empty name field', () => {

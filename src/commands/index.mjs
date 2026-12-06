@@ -1,8 +1,6 @@
 import { audioCommand } from './audio.mjs';
 import { authorCommand } from './author.mjs';
-import { groupCommand } from './group.mjs';
 import { helpCommand } from './help.mjs';
-import { modeCommand } from './mode.mjs';
 import { nameCommand } from './name.mjs';
 import { nsfwCommand } from './nsfw.mjs';
 import { rightsCommand } from './rights.mjs';
@@ -16,8 +14,6 @@ export const commandRegistry = Object.freeze({
   name: nameCommand,
   author: authorCommand,
   rights: rightsCommand,
-  group: groupCommand,
-  mode: modeCommand,
   status: statusCommand,
   help: helpCommand,
   stats: statsCommand,

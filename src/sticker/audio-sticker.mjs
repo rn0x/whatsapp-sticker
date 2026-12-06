@@ -180,7 +180,6 @@ export function createAudioStickerService({ config, logger, getClient }) {
   let bridge = null;
   let disabledReason = null;
 
-  const enabled = () => config.features.audioStickers && !disabledReason;
   const canAttemptEmbedded = () =>
     config.features.audioExperimental && !disabledReason;
 
@@ -239,13 +238,7 @@ export function createAudioStickerService({ config, logger, getClient }) {
     }
   }
 
-  async function processAudioSticker({ sourcePath, jobDir, rights, explicit = false }) {
-    if (!config.features.audioStickers && !explicit) {
-      return {
-        mode: 'disabled',
-        reason: 'ENABLE_AUDIO_STICKERS is false',
-      };
-    }
+  async function processAudioSticker({ sourcePath, jobDir, rights }) {
     if (!capability) await init();
 
     const coverPath = path.join(jobDir, 'audio-cover.webp');
@@ -269,7 +262,6 @@ export function createAudioStickerService({ config, logger, getClient }) {
 
   return {
     init,
-    enabled,
     ensureBridge,
     canAttemptEmbedded,
     markEmbeddedFailure,

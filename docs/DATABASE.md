@@ -55,8 +55,8 @@ immediate transaction.
 | `id` | TEXT PK | Internal id (`cht_...`) |
 | `wa_id` | TEXT UNIQUE | `...@c.us` or `...@g.us` |
 | `type` | TEXT | `private` or `group` |
-| `mode` | TEXT | `OFF`, `MENTION_ONLY`, `COMMAND_ONLY`, `AUTO` |
-| `sticker_name`, `sticker_author` | TEXT NULL | Group fallback rights |
+| `mode` | TEXT | Legacy NOT NULL column; always `COMMAND_ONLY` (the bot is command-only) |
+| `sticker_name`, `sticker_author` | TEXT NULL | Legacy group-rights columns; no longer written or read |
 | `welcome_sent_at` | INTEGER NULL | Last group welcome timestamp |
 | `created_at`, `updated_at` | INTEGER | Unix ms |
 
@@ -241,7 +241,7 @@ These take precedence over the corresponding environment defaults.
 |---|---|---|
 | `id` | TEXT PK | `aud_...` |
 | `actor_id` | TEXT NULL | Internal user id |
-| `action` | TEXT | e.g. `group.mode`, `group.rights.name` |
+| `action` | TEXT | e.g. `nsfw.approve`, `settings.rights` |
 | `target` | TEXT NULL | Chat id |
 | `detail_json` | TEXT NULL | JSON details |
 | `created_at` | INTEGER | Unix ms |
@@ -265,7 +265,7 @@ Indexes: `(created_at)`, `(actor_id, created_at)`.
 | NSFW review create | Media pin `acquire` + `INSERT`; on failure the pin is released |
 | NSFW approval | Original job is enqueued first, then the review is marked approved |
 | NSFW reject/expire | Status update + pin release; the release is idempotent |
-| Mode/rights changes | Update + audit insert are executed as separate statements; the mode update itself is atomic |
+| Rights changes | Update + audit insert are executed as separate statements; each write is atomic |
 
 ## Retention and maintenance
 

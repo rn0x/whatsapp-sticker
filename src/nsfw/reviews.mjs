@@ -49,7 +49,7 @@ export function notifyAdminsOfReview({ repos, queue, config, logger, review, pay
     const waId = `${number}@c.us`;
     try {
       repos.users.upsert(waId);
-      repos.chats.upsert(waId, 'private', config.modes.defaultPrivate);
+      repos.chats.upsert(waId, 'private');
       // Send the held media itself with the review text as its caption, so the
       // admin can see what they are approving. If the media cannot be sent, the
       // dead-letter handler queues `fallbackText` instead.

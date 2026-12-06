@@ -36,7 +36,7 @@ src/index.mjs
 ├─ whatsapp/
 │  ├─ client.mjs              LocalAuth, QR/pairing, reconnect, lifecycle events
 │  ├─ router.mjs              message → command / ingest / ignore
-│  ├─ triggers.mjs            command parsing, mention and media detection
+│  ├─ triggers.mjs            command parsing and media detection
 │  └─ sender.mjs              bounded send helpers with retry/timeout
 ├─ sticker/
 │  ├─ pipeline.mjs            sharp/ffmpeg → animated or static WebP
@@ -45,8 +45,7 @@ src/index.mjs
 │  ├─ metadata.mjs            rights sanitisation and send options
 │  └─ limits.mjs              MIME families, size checks, retry profiles
 ├─ domain/
-│  ├─ modes.mjs               OFF | MENTION_ONLY | COMMAND_ONLY | AUTO policy
-│  ├─ settings.mjs            user > group > global rights inheritance
+│  ├─ settings.mjs            user > member/bot > global rights inheritance
 │  ├─ quota.mjs               rolling-window reservation helpers
 │  ├─ ratelimit.mjs           user/group/global token buckets
 │  ├─ dedup.mjs               SHA-256 keys and in-memory cooldown
@@ -103,7 +102,7 @@ WhatsApp message
       │
       ▼
 router.handleMessage
-      │  mode policy, welcome, command/rate-limit checks
+      │  command gate, welcome, command/rate-limit checks
       ├── command ──► commands/* ──► enqueue text reply
       │
       └── media ───► enqueue ingest (idempotency = chat+user+message id)
@@ -237,18 +236,15 @@ its burst. If any bucket has fewer than one token, **none** are consumed and a
 
 Where limits apply:
 
-- **Automatic media** (`AUTO`, `MENTION_ONLY`) is checked by the `ingest` worker
-  before downloading.
 - **Explicit `#sticker` / `#audio`** is checked by the router (once) and the
   ingest job is marked `skipRateLimit` so it is not counted twice.
 - **Other commands** are checked by the router.
 
-Rejected automatic media becomes a deferred job (`available_at = now + wait`).
 Rejected commands get a short Arabic "slow down" notice, best effort.
 
-A small in-memory TTL cooldown (`RL_COOLDOWN_SECONDS`) also ignores identical
-automatic media from the same user. This is a cache; dedup correctness still
-comes from SHA-256 and the media cache.
+`RL_COOLDOWN_SECONDS` remains in the configuration for compatibility but is not
+used in the command-only flow. Dedup correctness comes from SHA-256 and the
+media cache.
 
 ## 8. Media pipeline
 
@@ -364,30 +360,28 @@ size before reading it as base64.
 
 ## 10. Rights inheritance
 
-`resolveRights` applies **user > group > global**, independently for name and
-author:
+`resolveRights` applies **user > member/bot display name > global**, independently
+for name and author:
 
 ```
 user.sticker_name  ──set──► used
         │ unset
         ▼
-group.sticker_name ──set──► used (groups only)
-        │ unset
-        ▼
-member display name (notifyName/pushname) ──available──► used
+member display name (notifyName/pushname) ──available──► used for the pack name
         │ unavailable
         ▼
-bot display name (info.pushname/me.name) ──available──► used for author only
+bot display name (info.pushname/me.name) ──available──► used for the author
         │ unavailable
         ▼
 settings["sticker.default_name"] or DEFAULT_STICKER_NAME
 ```
 
 - Categories are global (`DEFAULT_STICKER_CATEGORIES`).
-- Group rights are only considered in group chats.
-- `#rights default` clears the caller's personal rights, falling back to group
-  or global values.
-- When no user or group override is set, the bot uses the **member's display name**
+- There are no group rights; the same personal rights apply in private chats and
+  groups.
+- `#rights default` clears the caller's personal rights, falling back to the
+  display-name and global values.
+- When no user override is set, the bot uses the **member's display name**
   (`notifyName`, `notify`, `pushname` from the message) as the default pack name,
   and the **bot's display name** (`info.pushname`, `me.name`) as the default author.
   Both fall back to `.env` values when unavailable.
@@ -398,7 +392,7 @@ settings["sticker.default_name"] or DEFAULT_STICKER_NAME
 
 - The first non-`fromMe` **private** message attempts
   `UPDATE users SET onboarded_at=? WHERE id=? AND onboarded_at IS NULL`, even
-  when the message is plain text that the mode policy ignores.
+  when the message is plain text without a command.
   Only the worker that changed exactly one row enqueues the welcome.
 - If that first message is `#help`, the user is marked onboarded but the
   separate welcome job is suppressed; the help reply is the single response.

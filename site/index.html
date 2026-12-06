@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>بوت واتساب للملصقات | تحويل الصور والفيديو والصوت إلى ملصقات</title>
-  <meta name="description" content="بوت واتساب عربي لتحويل الصور والفيديو وGIF والرسائل الصوتية إلى ملصقات واتساب. طابور SQLite متين، ملصقات صوتية، حصص ذرّية، أوضاع مجموعات، وتوثيق كامل.">
+  <meta name="description" content="بوت واتساب عربي لتحويل الصور والفيديو وGIF والرسائل الصوتية إلى ملصقات واتساب. طابور SQLite متين، ملصقات صوتية، حصص ذرّية، أوامر فقط، وتوثيق كامل.">
   <meta name="keywords" content="بوت واتساب, ملصقات واتساب, ملصقات صوتية, تحويل فيديو إلى ملصق, WhatsApp Sticker Bot, Sticker Maker, Node.js, SQLite, Docker">
   <meta name="author" content="rn0x">
   <meta name="robots" content="index, follow, max-image-preview:large">
@@ -77,12 +77,12 @@
           {
             "@type": "Question",
             "name": "كيف أرسل ملصقًا صوتيًا؟",
-            "acceptedAnswer": { "@type": "Answer", "text": "ردّ على فيديو أو رسالة صوتية بالأمر #audio أو sound. يرسل البوت ملصقًا صوتيًا واحدًا بصوت مدمج. إذا تعذّر الجسر التجريبي أو فشل الإرسال، تصلك رسالة خطأ واضحة دون إرسال ملصق أو صوت بديل." }
+            "acceptedAnswer": { "@type": "Answer", "text": "ردّ على فيديو أو رسالة صوتية بالأمر #audio أو #sound. يرسل البوت ملصقًا صوتيًا واحدًا بصوت مدمج. إذا تعذّر الجسر التجريبي أو فشل الإرسال، تصلك رسالة خطأ واضحة دون إرسال ملصق أو صوت بديل." }
           },
           {
             "@type": "Question",
             "name": "هل يعمل البوت في المجموعات؟",
-            "acceptedAnswer": { "@type": "Answer", "text": "نعم. أوضاع المجموعات: OFF وAUTO وMENTION_ONLY وCOMMAND_ONLY، ويمكن للمشرف تغييرها بالأمر #mode." }
+            "acceptedAnswer": { "@type": "Answer", "text": "نعم. البوت يعمل بالأوامر فقط في الخاص والمجموعات: استخدم #sticker أو #audio. لا توجد أوضاع ولا تحويل تلقائي." }
           },
           {
             "@type": "Question",
@@ -183,7 +183,7 @@
           <article class="feature reveal"><div class="feature-icon">🔊</div><h3>ملصقات صوتية</h3><p>أمر <code>#audio</code> على فيديو أو رسالة صوتية يرسل ملصقًا واحدًا بصوت مدمج. عند فشل الجسر تصلك رسالة خطأ واضحة، بلا ملصق أو صوت جزئي.</p></article>
           <article class="feature reveal"><div class="feature-icon">⚖️</div><h3>حصص وجدولة عادلة</h3><p>حصة 24 ساعة ذرّية، حد تزامن لكل مستخدم، Aging، وأولوية — بلا احتكار.</p></article>
           <article class="feature reveal"><div class="feature-icon">🚦</div><h3>تحديد معدل ثلاثي</h3><p>Token bucket لكل مستخدم ومجموعة وعالم، مع تأجيل لا فقدان عند تجاوز الحد.</p></article>
-          <article class="feature reveal"><div class="feature-icon">👥</div><h3>أوضاع مجموعات</h3><p><code>OFF</code> و<code>AUTO</code> و<code>MENTION_ONLY</code> و<code>COMMAND_ONLY</code>، مع ترحيب مرة واحدة وحقوق قابلة للتوريث.</p></article>
+          <article class="feature reveal"><div class="feature-icon">👥</div><h3>أوامر فقط</h3><p>لا تحويل تلقائي في الخاص أو المجموعات. يعمل البوت فقط عبر <code>#sticker</code> و<code>#audio</code>، مع ترحيب مرة واحدة وحقوق شخصية.</p></article>
           <article class="feature reveal"><div class="feature-icon">📈</div><h3>مراقبة وتشغيل</h3><p><code>/healthz</code> و<code>/readyz</code> و<code>/metrics</code>، سجلات pino، وDocker + systemd/PM2.</p></article>
         </div>
       </div>
@@ -194,14 +194,14 @@
         <div class="section-head reveal">
           <div class="kicker">How it works</div>
           <h2>من رسالة واتساب إلى ملصق</h2>
-          <p>خط أنابيب واضح: router يفحص الوضع والحدود، ثم ingest ينزّل ويتحقق، ثم sticker job يحوّل ويحجز الحصة، ثم sender يرسل مرة واحدة.</p>
+          <p>خط أنابيب واضح: router يفحص الأمر والحدود، ثم ingest ينزّل ويتحقق، ثم sticker job يحوّل ويحجز الحصة، ثم sender يرسل مرة واحدة.</p>
         </div>
         <figure class="architecture reveal">
           <img src="assets/architecture.webp" width="1600" height="1000" alt="مخطط معماري يوضح مسار الرسالة من واتساب إلى الطابور والمعالجة والإرسال" loading="lazy">
           <figcaption>مخطط النظام: WhatsApp → Router → Ingest → Sticker/Audio Job → Sender، مع طبقة SQLite المتينة.</figcaption>
         </figure>
         <div class="steps">
-          <article class="step reveal"><span class="step-num">01</span><h3>استقبال وتوجيه</h3><p>يفحص البوت الوضع، الإشارة، الرد، الترحيب، وحد المعدل قبل أي تنزيل.</p></article>
+          <article class="step reveal"><span class="step-num">01</span><h3>استقبال وتوجيه</h3><p>يفحص البوت الأمر والترحيب وحد المعدل قبل أي تنزيل.</p></article>
           <article class="step reveal"><span class="step-num">02</span><h3>تنزيل وتحقق</h3><p>ينزّل الوسائط، يتحقق من النوع الفعلي عبر file-type، ويحسب SHA-256 للكاش.</p></article>
           <article class="step reveal"><span class="step-num">03</span><h3>حصة وتحويل</h3><p>يحجز الحصة ذريًا، يعيد استخدام الناتج إن وُجد، أو يحوّل عبر sharp/ffmpeg.</p></article>
           <article class="step reveal"><span class="step-num">04</span><h3>إرسال مرة واحدة</h3><p>يرسل الملصق بمفتاح idempotency، ثم يستهلك الحصة ويحرر الـlease.</p></article>
@@ -250,8 +250,6 @@
               <tr><td><code>#name &lt;text&gt;</code></td><td>اسم حزمة المستخدم.</td></tr>
               <tr><td><code>#author &lt;text&gt;</code></td><td>مؤلف حزمة المستخدم.</td></tr>
               <tr><td><code>#rights</code></td><td>عرض الحقوق الفعلية ومصدرها.</td></tr>
-              <tr><td><code>#group name|author &lt;text&gt;</code></td><td>حقوق المجموعة (مشرف فقط).</td></tr>
-              <tr><td><code>#mode off|auto|mention|command</code></td><td>وضع المجموعة (مشرف فقط).</td></tr>
               <tr><td><code>#status</code></td><td>حالة الطابور والحصة المتبقية.</td></tr>
               <tr><td><code>#help</code></td><td>إعادة رسالة الترحيب.</td></tr>
               <tr><td><code>#stats</code></td><td>إحصاءات المشرف العام (DM فقط).</td></tr>
@@ -290,8 +288,8 @@
         <div class="faq-grid">
           <details class="faq reveal"><summary>هل البوت رسمي من واتساب؟</summary><p>لا. البوت مبني على <code>whatsapp-web.js</code>، وهو عميل غير رسمي. قد يخالف شروط خدمة واتساب، واستخدامه على مسؤوليتك. خذ نسخة احتياطية من الجلسة والبيانات.</p></details>
           <details class="faq reveal"><summary>هل رقم البوت ثابت؟</summary><p>لا، قد يتغير الرقم إذا تم حظر الحساب. تحقق من آخر رقم على هذه الصفحة أو من مجموعة واتساب قبل المراسلة. لا تعتمد على رقم محفوظ من فترة طويلة.</p></details>
-          <details class="faq reveal"><summary>كيف أرسل ملصقًا صوتيًا؟</summary><p>ردّ على فيديو أو رسالة صوتية بالأمر <code>#audio</code> أو <code>sound</code>. يرسل البوت ملصقًا صوتيًا واحدًا بصوت مدمج. إذا تعذّر الجسر التجريبي أو فشل الإرسال، تصلك رسالة خطأ واضحة دون إرسال ملصق أو صوت بديل.</p></details>
-          <details class="faq reveal"><summary>هل يعمل في المجموعات؟</summary><p>نعم. الأوضاع: <code>OFF</code>، <code>AUTO</code>، <code>MENTION_ONLY</code>، <code>COMMAND_ONLY</code>. المشرف يغيّرها بـ<code>#mode</code>. الترحيب يرسل مرة واحدة وفق <code>WELCOME_IN_GROUPS</code> و<code>WELCOME_COOLDOWN_HOURS</code>.</p></details>
+          <details class="faq reveal"><summary>كيف أرسل ملصقًا صوتيًا؟</summary><p>ردّ على فيديو أو رسالة صوتية بالأمر <code>#audio</code> أو <code>#sound</code>. يرسل البوت ملصقًا صوتيًا واحدًا بصوت مدمج. إذا تعذّر الجسر التجريبي أو فشل الإرسال، تصلك رسالة خطأ واضحة دون إرسال ملصق أو صوت بديل.</p></details>
+          <details class="faq reveal"><summary>هل يعمل في المجموعات؟</summary><p>نعم. البوت يعمل بالأوامر فقط في الخاص والمجموعات: استخدم <code>#sticker</code> أو <code>#audio</code>. لا توجد أوضاع ولا تحويل تلقائي. الترحيب يرسل مرة واحدة وفق <code>WELCOME_IN_GROUPS</code> و<code>WELCOME_COOLDOWN_HOURS</code>.</p></details>
           <details class="faq reveal"><summary>هل يحفظ محتوى الرسائل؟</summary><p>لا يحفظ نص الرسائل. تُحفظ حالات المهام في SQLite، وتُستخدم الوسائط مؤقتًا للمعالجة والكاش وفق إعداداتك. راجع <a href="https://github.com/rn0x/whatsapp-sticker/blob/main/docs/PRIVACY.md" target="_blank" rel="noopener">سياسة الخصوصية</a>.</p></details>
           <details class="faq reveal"><summary>كيف أشغّله بنفسي؟</summary><p>استنسخ المستودع، ثم <code>npm ci</code>، انسخ <code>.env.example</code> إلى <code>.env</code>، عدّل الإعدادات، ثم <code>npm test</code> و<code>npm start</code>. التفاصيل في <a href="https://github.com/rn0x/whatsapp-sticker/blob/main/docs/DEPLOYMENT.md" target="_blank" rel="noopener">docs/DEPLOYMENT.md</a>.</p></details>
         </div>

@@ -21,9 +21,8 @@ function mediaMessage({ id, body = '', type = 'image' }) {
   };
 }
 
-test('automatic media is disabled even when a chat is stored as AUTO', async () => {
+test('media is never converted automatically, even with legacy chat data', async () => {
   const ctx = await createTestDb({
-    overrides: { ENABLE_AUTO_MEDIA: 'false' },
     users: ['auto-off-chat@c.us'],
     chats: [['auto-off-chat@c.us', 'private', 'AUTO']],
   });

@@ -39,7 +39,6 @@ export function testConfig(dir, overrides = {}) {
     RL_GLOBAL_PER_MIN: '1000',
     RL_GLOBAL_BURST: '1000',
     HUMANIZE_SENDS: 'false',
-    ENABLE_AUTO_MEDIA: 'true',
     ...overrides,
   };
   return loadConfig(env);
@@ -54,9 +53,9 @@ export async function createTestDb({ overrides = {}, users = ['user1@c.us'], cha
   runMigrations(db);
   const repos = createRepositories(db);
   const createdUsers = users.map((waId) => repos.users.upsert(waId));
-  const createdChats = chats.map(([waId, type, mode]) =>
-    repos.chats.upsert(waId, type, mode ?? (type === 'group' ? 'COMMAND_ONLY' : 'AUTO')),
-  );
+  // The third tuple element is kept for backwards compatibility; the bot is
+  // command-only and no longer stores a per-chat mode.
+  const createdChats = chats.map(([waId, type]) => repos.chats.upsert(waId, type));
   const queue = new DurableQueue({ repos, config, logger: silentLogger() });
   return {
     dir,

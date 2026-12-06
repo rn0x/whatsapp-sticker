@@ -368,11 +368,9 @@ export function createJobWorker({
 
   async function resolveJobRights(job, payload) {
     const user = repos.users.getById(job.user_id);
-    const chat = repos.chats.getById(job.chat_id);
     const memberName = await resolveMemberName(payload);
     return resolveRights({
       user,
-      chat,
       settings: repos.settings,
       config,
       memberName,
@@ -758,16 +756,6 @@ export function createJobWorker({
 
   async function handleAudioSticker(job, payload, ctx) {
     const explicit = Boolean(payload.explicitAudio);
-    if (!config.features.audioStickers && !explicit) {
-      await notifyUser(
-        job,
-        payload,
-        'التحويل التلقائي للصوت غير مفعّل حاليًا. ردّ على الرسالة الصوتية بالأمر #audio لتحويلها إلى ملصق صوتي.',
-        'audio-disabled',
-      );
-      return { disabled: true };
-    }
-
     const reservation = reserveQuota({
       repos,
       config,
@@ -889,7 +877,6 @@ export function createJobWorker({
           sourcePath: source.sourcePath,
           jobDir: dir,
           rights,
-          explicit,
         });
 
         if (audioResult.mode === 'disabled') {
@@ -1177,7 +1164,7 @@ export function createDeadLetterHandler({ repos, config, logger, queue, service 
       }
       try {
         repos.users.upsert(waId);
-        repos.chats.upsert(waId, 'private', config.modes.defaultPrivate);
+        repos.chats.upsert(waId, 'private');
         queue.enqueueText({
           chatWaId: waId,
           userWaId: waId,

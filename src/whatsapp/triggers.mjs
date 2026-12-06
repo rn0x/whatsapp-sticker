@@ -6,8 +6,6 @@ const COMMANDS = Object.freeze({
   name: 'name',
   author: 'author',
   rights: 'rights',
-  group: 'group',
-  mode: 'mode',
   status: 'status',
   help: 'help',
   stats: 'stats',
@@ -97,28 +95,6 @@ export function audioTargetKind(message) {
 
 export function hasConvertibleMedia(message) {
   return isVisualMedia(message) || isAudioMedia(message) || Boolean(documentKind(message));
-}
-
-export function detectMention({ message, botWid, botNumber, isGroup }) {
-  if (!isGroup) return false;
-  const mentioned = Array.isArray(message.mentionedIds) ? message.mentionedIds : [];
-  if (botWid && mentioned.some((id) => String(id) === botWid)) return true;
-  if (botNumber) {
-    const body = String(message.body ?? '');
-    if (body.includes(`@${botNumber}`)) return true;
-  }
-  return false;
-}
-
-export async function isReplyToBot(message, botWid) {
-  if (!message?.hasQuotedMsg || !botWid) return false;
-  try {
-    const quoted = await message.getQuotedMessage();
-    if (!quoted) return false;
-    return Boolean(quoted.fromMe) || quoted.author === botWid || quoted.from === botWid;
-  } catch {
-    return false;
-  }
 }
 
 export function describeMessageType(message) {

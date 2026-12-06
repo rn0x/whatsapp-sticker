@@ -101,7 +101,7 @@ test('a failed NSFW preview queues one text fallback for the admin', async () =>
     });
     const adminWaId = '966500000000@c.us';
     ctx.repos.users.upsert(adminWaId);
-    const adminChat = ctx.repos.chats.upsert(adminWaId, 'private', 'AUTO');
+    const adminChat = ctx.repos.chats.upsert(adminWaId, 'private');
     const { job } = ctx.queue.enqueue({
       idempotencyKey: 'dead-nsfw-preview',
       chatWaId: adminWaId,

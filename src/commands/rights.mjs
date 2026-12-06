@@ -10,7 +10,6 @@ export async function rightsCommand(ctx) {
     const refreshed = ctx.repos.users.getById(ctx.user.id);
     const rights = resolveRights({
       user: refreshed,
-      chat: ctx.chat,
       settings: ctx.repos.settings,
       config: ctx.config,
       memberName: ctx.memberName ?? null,
@@ -28,7 +27,6 @@ export async function rightsCommand(ctx) {
   const currentUser = ctx.repos.users.getById(ctx.user.id);
   const rights = resolveRights({
     user: currentUser,
-    chat: ctx.chat,
     settings: ctx.repos.settings,
     config: ctx.config,
     memberName: ctx.memberName ?? null,

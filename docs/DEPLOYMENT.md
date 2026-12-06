@@ -75,14 +75,14 @@ The bot calls `requestPairingCode` and prints an 8-character code. Enter it in
 ### First-run checklist
 
 1. `ADMIN_NUMBERS` contains your number with country code, digits only.
-2. `DEFAULT_GROUP_MODE` is `COMMAND_ONLY` unless you want automatic conversion.
+2. The bot is command-only: `#sticker` / `#audio` are the only conversion paths.
 3. `DEFAULT_DAILY_QUOTA` and rate limits match your expected traffic.
 4. `ENABLE_HTTP` is true if you use Docker health checks or monitoring.
 5. `data/` and `.wwebjs_auth/` are on persistent storage.
 6. `models/nsfw/nsfw_image_detection_26_quantized_model.onnx` and
    `models/nsfw/labels.json` exist, and `/readyz` reports
    `nsfw_model_ready: true`.
-7. Send a test image in DM, then a group with `#mode auto` (as group admin).
+7. Send a test image in DM and in a group with `#sticker`.
 8. Send a known-safe image and confirm it becomes a sticker. A held image should
    produce the Arabic review notice and an admin DM.
 
