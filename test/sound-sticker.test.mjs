@@ -87,6 +87,52 @@ test('sender uploads audio metadata and attaches it to the sticker payload', asy
   }
 });
 
+test('missing WWebJS helpers during preparation are retryable and send nothing', async () => {
+  const dir = await makeTempDir('sound-prepare-retry');
+  try {
+    const config = testConfig(dir);
+    const stickerPath = path.join(dir, 'sticker.webp');
+    const audioPath = path.join(dir, 'audio.ogg');
+    await fs.writeFile(stickerPath, Buffer.from('RIFF0000WEBP'));
+    await fs.writeFile(audioPath, Buffer.from('OggS0000'));
+
+    let evaluateCalls = 0;
+    let sends = 0;
+    const client = {
+      pupPage: {
+        async evaluate() {
+          evaluateCalls += 1;
+          throw new Error('WWebJS media helpers are unavailable');
+        },
+      },
+      async sendMessage() {
+        sends += 1;
+        return { id: { _serialized: 'should-not-send' } };
+      },
+    };
+    const sender = createSender({
+      service: { isReady: () => true, getClient: () => client },
+      config,
+      logger: silentLogger(),
+    });
+
+    await assert.rejects(
+      () => sender.sendSoundSticker('chat@c.us', stickerPath, audioPath),
+      (error) => {
+        assert.equal(error.name, 'SoundStickerPreparationError');
+        assert.equal(error.code, 'AUDIO_STICKER_PREPARING');
+        assert.equal(error.retryable, true);
+        assert.match(error.userMessage, /#audio/);
+        return true;
+      },
+    );
+    assert.ok(evaluateCalls >= 2, 'preparation should retry the injected helpers once');
+    assert.equal(sends, 0, 'nothing may be sent when preparation fails');
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
 test('sender refuses to report success when WhatsApp rejects the sound sticker', async () => {
   const dir = await makeTempDir('sound-rejected');
   try {

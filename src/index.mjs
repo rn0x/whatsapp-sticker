@@ -152,7 +152,7 @@ async function main() {
     cooldown,
     nsfwService,
   });
-  const onDead = createDeadLetterHandler({ repos, config, logger, queue });
+  const onDead = createDeadLetterHandler({ repos, config, logger, queue, service });
   const scheduler = new Scheduler({ queue, worker, config, logger, metrics, onDead });
   const router = createRouter({ service, repos, queue, sender, config, logger });
   service.onMessage(router.handleMessage);

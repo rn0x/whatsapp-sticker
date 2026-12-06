@@ -5,6 +5,7 @@ const DEFAULT_TTL_MS = 120_000;
 const MAX_ENTRIES = 5_000;
 
 const requests = new Map();
+const commandClaims = new Map();
 
 function keyOf(chatWaId, sourceMessageId) {
   if (!chatWaId || !sourceMessageId) return null;
@@ -42,6 +43,33 @@ export function clearAudioRequested(chatWaId, sourceMessageId) {
   if (key) requests.delete(key);
 }
 
+/**
+ * Deduplicate rapid #audio commands for the same source message. Without this,
+ * double-tapping send (or a WhatsApp redelivery) creates two ingest jobs, two
+ * "processing" acknowledgements and two sound-sticker sends for one video.
+ *
+ * The claim is deliberately short-lived: after a failure the user can retry.
+ */
+export function claimAudioCommand(
+  chatWaId,
+  sourceMessageId,
+  now = Date.now(),
+  ttlMs = 60_000,
+) {
+  const key = keyOf(chatWaId, sourceMessageId);
+  if (!key) return true;
+  const expiresAt = commandClaims.get(key);
+  if (expiresAt !== undefined && expiresAt > now) return false;
+  commandClaims.set(key, now + Math.max(1_000, ttlMs));
+  if (commandClaims.size > MAX_ENTRIES) {
+    for (const [entry, expires] of commandClaims) {
+      if (expires <= now) commandClaims.delete(entry);
+    }
+  }
+  return true;
+}
+
 export function resetAudioRequests() {
   requests.clear();
+  commandClaims.clear();
 }

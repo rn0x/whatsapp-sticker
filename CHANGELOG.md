@@ -16,6 +16,13 @@ All notable changes to this project are documented here.
 - Audio-sticker covers use the extracted audio duration for animated images too.
 - Exhausted quotas now drop the job immediately instead of deferring it 50 times
   and sending a duplicate notice on every retry.
+- A double-tapped `#audio` command no longer creates two ingest jobs, two
+  acknowledgements or two sound-sticker sends for the same video.
+- Missing `WWebJS` helpers during sound-sticker preparation are treated as a
+  safe retryable failure (nothing was sent yet) instead of an immediate dead
+  letter.
+- The internal dead-letter admin alert is no longer delivered into the
+  requester's own private chat, including when WhatsApp uses a `@lid` id.
 
 ### Added
 
@@ -24,6 +31,8 @@ All notable changes to this project are documented here.
   download.
 - `docker-compose.image.yml` for running an imported/pre-built image without a
   local build step.
+- Measured Docker container resource usage in the deployment documentation,
+  with an illustrated resource card.
 - AUTO-mode burst protection (`AUTO_BURST_*`): extra automatic media is dropped
   with one notice instead of monopolising the queue.
 - Durable notice budgets (`notice_budget` table): at most 3 quota notices per

@@ -12,6 +12,7 @@ import { resolveRights } from '../domain/settings.mjs';
 import { stickerCacheKey } from '../domain/dedup.mjs';
 import { isAudioRequested } from '../domain/audio-requests.mjs';
 import { clientBotName, contactDisplayName } from '../whatsapp/identity.mjs';
+import { createAdminResolver, normalizeNumber } from '../whatsapp/admin.mjs';
 import { sleep } from '../util/clock.mjs';
 import { convertToSticker, detectMediaType } from '../sticker/pipeline.mjs';
 import { extractAudio } from '../sticker/audio-sticker.mjs';
@@ -20,6 +21,7 @@ import { screenSource, releasePayloadPin } from '../nsfw/reviews.mjs';
 import {
   isAppError,
   AudioStickerError,
+  SoundStickerPreparationError,
   TransientError,
   UnsupportedMediaError,
   MediaTooLargeError,
@@ -271,6 +273,7 @@ export function createJobWorker({
           sourceMime: source.mime,
           sourceBytes: source.bytes,
           sourceKind: payload.kind,
+          sourceMessageId: payload.sourceMessageId ?? null,
           explicitAudio: Boolean(payload.explicitAudio),
           chatWaId: payload.chatWaId,
           userWaId: payload.userWaId,
@@ -603,6 +606,21 @@ export function createJobWorker({
         audioDuration,
       });
     } catch (error) {
+      if (error instanceof SoundStickerPreparationError) {
+        // The upload failed before sendMessage was called, so retrying cannot
+        // create a duplicate sticker. Keep the cached bridge for the retry (the
+        // page may just be re-injecting its helpers) and reset it only after the
+        // final attempt so the next user request probes again.
+        const finalAttempt =
+          Number(job.attempts ?? 0) + 1 >= Number(job.max_attempts ?? 1);
+        if (finalAttempt) audioService.resetBridge?.();
+        logger.warn(
+          { job_id: job.id, err: error.message, final_attempt: finalAttempt },
+          'sound-sticker preparation failed; safe retry scheduled',
+        );
+        throw error;
+      }
+
       audioService.markEmbeddedFailure?.(error.message);
       logger.warn(
         { job_id: job.id, err: error.message },
@@ -827,7 +845,23 @@ function deadUserMessage(job, error, payload) {
   return null;
 }
 
-export function createDeadLetterHandler({ repos, config, logger, queue }) {
+export function createDeadLetterHandler({ repos, config, logger, queue, service = null }) {
+  let adminResolver = null;
+
+  async function resolveRequesterPhone(userWaId) {
+    if (!service || !userWaId) return null;
+    try {
+      adminResolver ??= createAdminResolver({ service, config, logger });
+      return await adminResolver.resolvePhone(userWaId);
+    } catch (resolutionError) {
+      logger.debug(
+        { err: resolutionError.message },
+        'failed to resolve the dead-letter requester phone',
+      );
+      return null;
+    }
+  }
+
   return async function onDead(job, error) {
     const errorMessage = error?.message ?? job.last_error ?? 'unknown';
     logger.error(
@@ -952,8 +986,33 @@ export function createDeadLetterHandler({ repos, config, logger, queue }) {
     ]
       .filter(Boolean)
       .join('\n');
+
+    // WhatsApp often delivers a private chat as a LID (@lid), not as the admin's
+    // phone PN. Resolve it once so the owner does not receive the internal
+    // dead-letter alert in the same conversation as the friendly error.
+    const requesterPhone = await resolveRequesterPhone(payload.userWaId);
+    const isGroupChat = String(payload.chatWaId ?? '').endsWith('@g.us');
+
     for (const number of config.adminNumbers) {
       const waId = `${number}@c.us`;
+      const requesterDigits = String(payload.userWaId ?? '')
+        .split('@')[0]
+        .replace(/\D/g, '');
+      const samePrivateRequester =
+        !isGroupChat && requesterDigits.length > 0 && requesterDigits === number;
+      const sameResolvedRequester =
+        !isGroupChat && requesterPhone && normalizeNumber(waId) === requesterPhone;
+      if (
+        String(payload.chatWaId ?? '') === waId ||
+        samePrivateRequester ||
+        sameResolvedRequester
+      ) {
+        logger.info(
+          { job_id: job.id, admin: number.slice(0, 4) + '***' },
+          'dead-letter admin alert skipped because the admin is the requester',
+        );
+        continue;
+      }
       try {
         repos.users.upsert(waId);
         repos.chats.upsert(waId, 'private', config.modes.defaultPrivate);

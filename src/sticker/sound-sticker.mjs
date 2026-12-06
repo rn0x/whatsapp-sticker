@@ -1,4 +1,5 @@
 import { UnsupportedMediaError } from '../util/errors.mjs';
+import { sleep } from '../util/clock.mjs';
 
 export const SOUND_STICKER_AUDIO_MIME = 'audio/ogg; codecs=opus';
 
@@ -102,7 +103,8 @@ export async function prepareSoundStickerPayload(
       ? Math.max(1, Math.round(parsedDuration))
       : 5;
 
-  const result = await page.evaluate(
+  const attemptPreparation = () =>
+    page.evaluate(
     async (payload) => {
       const wwebjs = window.WWebJS;
       if (
@@ -218,6 +220,23 @@ export async function prepareSoundStickerPayload(
       gatingFunctions: SOUND_GATING_FUNCTIONS,
     },
   );
+
+  let result;
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      result = await attemptPreparation();
+      break;
+    } catch (error) {
+      // WhatsApp Web reloads its page after some media operations. During that
+      // window `window.WWebJS` can be missing even though the startup probe
+      // passed. One short retry recovers without failing the user's job.
+      const helpersMissing = /WWebJS media helpers are unavailable|media helpers are unavailable/i.test(
+        String(error?.message ?? ''),
+      );
+      if (!helpersMissing || attempt >= 2) throw error;
+      await sleep(1_200);
+    }
+  }
 
   if (!result?.stickerAudio?.directPath) {
     throw new UnsupportedMediaError(

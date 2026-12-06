@@ -132,6 +132,95 @@ test('a failed NSFW preview queues one text fallback for the admin', async () =>
   }
 });
 
+test('the internal dead-letter alert is not sent into the requester admin DM', async () => {
+  const adminWaId = '966500000000@c.us';
+  const ctx = await createTestDb({
+    overrides: { ADMIN_NUMBERS: '966500000000' },
+    users: [adminWaId],
+    chats: [[adminWaId, 'private', 'AUTO']],
+  });
+  try {
+    const onDead = createDeadLetterHandler({
+      repos: ctx.repos,
+      config: ctx.config,
+      logger: silentLogger(),
+      queue: ctx.queue,
+    });
+    const { job } = ctx.queue.enqueue({
+      idempotencyKey: 'dead-same-admin-chat',
+      chatWaId: adminWaId,
+      userWaId: adminWaId,
+      type: 'sticker',
+      payload: {
+        sourceKind: 'visual',
+        chatWaId: adminWaId,
+        userWaId: adminWaId,
+      },
+    });
+
+    await onDead(job, new Error('boom'));
+
+    const chat = ctx.repos.chats.getByWaId(adminWaId);
+    const texts = ctx.repos.jobs
+      .listByChat(chat.id, 20)
+      .filter((row) => row.type === 'text')
+      .map((row) => JSON.parse(row.payload_json).text);
+    assert.equal(texts.length, 1, 'only the friendly user error is delivered');
+    assert.doesNotMatch(texts[0], /مهمة ميتة/);
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('a LID private chat is resolved so the admin does not get an internal alert', async () => {
+  const lid = '241386204991557@lid';
+  const adminWaId = '966500000000@c.us';
+  const ctx = await createTestDb({
+    overrides: { ADMIN_NUMBERS: '966500000000' },
+    users: [lid],
+    chats: [[lid, 'private', 'AUTO']],
+  });
+  try {
+    const service = {
+      getClient: () => ({
+        async getContactLidAndPhone() {
+          return [{ lid, pn: adminWaId }];
+        },
+      }),
+    };
+    const onDead = createDeadLetterHandler({
+      repos: ctx.repos,
+      config: ctx.config,
+      logger: silentLogger(),
+      queue: ctx.queue,
+      service,
+    });
+    const { job } = ctx.queue.enqueue({
+      idempotencyKey: 'dead-lid-admin-chat',
+      chatWaId: lid,
+      userWaId: lid,
+      type: 'sticker',
+      payload: {
+        sourceKind: 'visual',
+        chatWaId: lid,
+        userWaId: lid,
+      },
+    });
+
+    await onDead(job, new Error('bridge unavailable'));
+
+    const chat = ctx.repos.chats.getByWaId(lid);
+    const texts = ctx.repos.jobs
+      .listByChat(chat.id, 20)
+      .filter((row) => row.type === 'text')
+      .map((row) => JSON.parse(row.payload_json).text);
+    assert.equal(texts.length, 1, 'the LID requester gets only the friendly error');
+    assert.doesNotMatch(texts[0], /مهمة ميتة/);
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
 test('dead letters enqueue durable admin alerts without recursive alerts', async () => {
   const ctx = await createTestDb({
     overrides: { ADMIN_NUMBERS: '966500000000' },

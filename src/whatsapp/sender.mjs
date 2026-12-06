@@ -1,5 +1,10 @@
 import whatsapp from 'whatsapp-web.js';
-import { AudioStickerError, TransientError, MediaTooLargeError } from '../util/errors.mjs';
+import {
+  AudioStickerError,
+  SoundStickerPreparationError,
+  TransientError,
+  MediaTooLargeError,
+} from '../util/errors.mjs';
 import { extensionForMime, readBase64Limited, statSafe } from '../util/media-io.mjs';
 import { withTimeout, sleep } from '../util/clock.mjs';
 import { buildStickerSendOptions } from '../sticker/metadata.mjs';
@@ -283,12 +288,22 @@ export function createSender({ service, config, logger }) {
           config.features.audioMaxBytes,
         );
         const client = service.getClient();
-        const extra = await prepareSoundStickerPayload(client, {
-          stickerBase64: media.data,
-          audioBase64,
-          audioMime,
-          audioDuration,
-        });
+        let extra;
+        try {
+          extra = await prepareSoundStickerPayload(client, {
+            stickerBase64: media.data,
+            audioBase64,
+            audioMime,
+            audioDuration,
+          });
+        } catch (error) {
+          // Nothing has been sent yet. This is safe to retry after WhatsApp Web
+          // re-injects its helpers, unlike a failure from sendMessage below.
+          throw new SoundStickerPreparationError(
+            `Sound-sticker preparation failed: ${error.message}`,
+            { cause: error },
+          );
+        }
         const options = buildStickerSendOptions({ rights, quotedMessageId });
         options.extra = extra;
         await humanizeBeforeSend(client, chatWaId, { urgent });

@@ -213,6 +213,30 @@ Container notes:
   `/app/.wwebjs_auth` and `/app/logs`, otherwise a redeploy loses the database,
   WhatsApp session and error log.
 
+### Measured container resource usage
+
+![Container resource usage](../assets/screenshots/container-resources.svg)
+
+Measured on a live aaPanel host while the bot was connected to WhatsApp:
+
+| Resource | Measured value |
+|---|---|
+| Container state | `sticker-bot` — Up (healthy) |
+| CPU (idle) | **~4.6%** |
+| RAM (idle) | **~964 MB** (host: 15.54 GB) |
+| Docker image | **2.665 GB** |
+| Volumes (fresh install) | **~60 MB** |
+| Recommended host | **2 GB RAM, 2 vCPU, 10 GB disk** minimum |
+
+Actual RAM grows with concurrent jobs (Chromium + one ONNX worker per process)
+and disk grows with the media cache. `CACHE_MAX_BYTES` defaults to 2 GB, so plan
+for that plus the database and WhatsApp auth data. Check live usage with:
+
+```bash
+sudo docker stats --no-stream sticker-bot
+sudo docker system df
+```
+
 ## 4. systemd (Linux VM/bare metal)
 
 Create a dedicated user and copy the project to `/opt/sticker-bot`:

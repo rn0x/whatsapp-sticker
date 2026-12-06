@@ -1,0 +1,61 @@
+<svg width="1200" height="560" viewBox="0 0 1200 560" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1220"/>
+      <stop offset="100%" stop-color="#111c31"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#22c55e"/>
+      <stop offset="100%" stop-color="#14b8a6"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="560" rx="28" fill="url(#bg)"/>
+  <rect x="36" y="36" width="1128" height="488" rx="22" fill="#0f172a" stroke="#24324a"/>
+
+  <text x="1120" y="92" text-anchor="end" direction="rtl" font-family="Segoe UI, Tahoma, Arial, sans-serif" font-size="34" font-weight="700" fill="#f8fafc">استهلاك الحاوية</text>
+  <text x="1120" y="128" text-anchor="end" direction="rtl" font-family="Segoe UI, Tahoma, Arial, sans-serif" font-size="18" fill="#94a3b8">قياس فعلي على aaPanel Docker — أثناء التشغيل</text>
+
+  <g font-family="Segoe UI, Tahoma, Arial, sans-serif">
+    <g>
+      <rect x="64" y="168" width="250" height="150" rx="16" fill="#111c31" stroke="#26364f"/>
+      <text x="88" y="204" font-size="17" fill="#94a3b8">CPU</text>
+      <text x="88" y="258" font-size="42" font-weight="700" fill="#4ade80">4.6%</text>
+      <rect x="88" y="280" width="198" height="8" rx="4" fill="#1f2b40"/>
+      <rect x="88" y="280" width="38" height="8" rx="4" fill="url(#accent)"/>
+    </g>
+
+    <g>
+      <rect x="334" y="168" width="250" height="150" rx="16" fill="#111c31" stroke="#26364f"/>
+      <text x="358" y="204" font-size="17" fill="#94a3b8">RAM</text>
+      <text x="358" y="252" font-size="34" font-weight="700" fill="#f8fafc">964.20 MB</text>
+      <text x="358" y="294" font-size="16" fill="#94a3b8">من أصل 15.54 GB على الخادم</text>
+    </g>
+
+    <g>
+      <rect x="604" y="168" width="250" height="150" rx="16" fill="#111c31" stroke="#26364f"/>
+      <text x="628" y="204" font-size="17" fill="#94a3b8">Docker image</text>
+      <text x="628" y="258" font-size="40" font-weight="700" fill="#38bdf8">2.665 GB</text>
+      <text x="628" y="294" font-size="16" fill="#94a3b8">whatsapp-sticker-bot:1.0.0</text>
+    </g>
+
+    <g>
+      <rect x="874" y="168" width="250" height="150" rx="16" fill="#111c31" stroke="#26364f"/>
+      <text x="898" y="204" font-size="17" fill="#94a3b8">Volumes</text>
+      <text x="898" y="258" font-size="40" font-weight="700" fill="#a78bfa">59.97 MB</text>
+      <text x="898" y="294" font-size="16" fill="#94a3b8">data + auth + logs</text>
+    </g>
+  </g>
+
+  <g font-family="Segoe UI, Tahoma, Arial, sans-serif">
+    <rect x="64" y="348" width="1060" height="64" rx="14" fill="#0b1728" stroke="#1f3149"/>
+    <circle cx="96" cy="380" r="8" fill="#22c55e"/>
+    <text x="118" y="386" font-size="20" font-weight="600" fill="#e2e8f0">sticker-bot</text>
+    <text x="250" y="386" font-size="18" fill="#94a3b8">Up (healthy) · 0.0.0.0:3000</text>
+    <text x="1098" y="386" text-anchor="end" direction="rtl" font-size="18" fill="#4ade80">الحاوية تعمل بنجاح</text>
+
+    <rect x="64" y="432" width="1060" height="64" rx="14" fill="#0b1728" stroke="#1f3149"/>
+    <text x="92" y="470" font-size="17" fill="#94a3b8">Recommended host: 2 GB RAM · 2 vCPU · 10 GB disk</text>
+    <text x="1098" y="470" text-anchor="end" font-size="17" fill="#38bdf8">docker stats --no-stream sticker-bot</text>
+  </g>
+</svg>

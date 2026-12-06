@@ -73,6 +73,32 @@ test('#audio queues a video for video-audio conversion', async () => {
   }
 });
 
+test('a double-tapped #audio command creates one job and one acknowledgement', async () => {
+  const ctx = await createTestDb({
+    users: ['audio-chat@c.us'],
+    chats: [['audio-chat@c.us', 'private', 'AUTO']],
+  });
+  try {
+    const message = mediaMessage({ id: 'audio-duplicate-source-1', type: 'video' });
+    const first = await audioCommand(commandContext(ctx, message));
+    const second = await audioCommand(commandContext(ctx, message));
+    assert.equal(first.queued, true);
+    assert.equal(second.queued, false);
+    assert.equal(second.duplicate, true);
+
+    const chat = ctx.repos.chats.getByWaId('audio-chat@c.us');
+    const jobs = ctx.repos.jobs.listByChat(chat.id, 20);
+    assert.equal(jobs.filter((job) => job.type === 'ingest').length, 1);
+    const acks = jobs
+      .filter((job) => job.type === 'text')
+      .map((job) => JSON.parse(job.payload_json))
+      .filter((item) => item.text.includes('استلمت طلب الملصق الصوتي'));
+    assert.equal(acks.length, 1, 'duplicate commands must not produce duplicate acknowledgements');
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
 test('#audio accepts a video document', async () => {
   const ctx = await createTestDb({
     users: ['audio-chat@c.us'],

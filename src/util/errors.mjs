@@ -88,6 +88,21 @@ export class AudioStickerError extends AppError {
   }
 }
 
+export class SoundStickerPreparationError extends AppError {
+  constructor(message = 'Sound sticker preparation failed', options = {}) {
+    super(message, {
+      code: 'AUDIO_STICKER_PREPARING',
+      userMessage:
+        options.userMessage ??
+        'تعذّر تجهيز الملصق الصوتي الآن. سأعيد المحاولة تلقائيًا. إذا لم يصلك خلال دقيقة، أعد إرسال الفيديو ثم ردّ عليه بـ `#audio`.',
+      retryable: true,
+      retryAfterMs: options.retryAfterMs ?? 5_000,
+      expose: true,
+      ...options,
+    });
+  }
+}
+
 export class QuotaExceededError extends AppError {
   constructor(retryAfterMs, options = {}) {
     const minutes = Math.max(1, Math.ceil(retryAfterMs / 60_000));
