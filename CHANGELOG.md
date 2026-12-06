@@ -16,8 +16,13 @@ All notable changes to this project are documented here.
 - Audio-sticker covers use the extracted audio duration for animated images too.
 - Exhausted quotas now drop the job immediately instead of deferring it 50 times
   and sending a duplicate notice on every retry.
+- Commands now require the `#` prefix. Plain `audio`/`sticker` text or a video
+  caption is treated as ordinary text, never as a command.
 - A double-tapped `#audio` or `#sticker` command no longer creates two ingest
   jobs, two acknowledgements or two media sends for the same source.
+- Audio requests are deduplicated by content hash and the "processing" ack is
+  throttled, so duplicate WhatsApp events cannot send two sound stickers or two
+  identical acknowledgement bubbles.
 - A pending normal sticker is cancelled when `#audio` is requested for the same
   image/video before the normal sticker is sent, avoiding two stickers for one
   source.
@@ -63,7 +68,7 @@ All notable changes to this project are documented here.
 - Experimental embedded sound stickers via an internal WhatsApp Web bridge. If
   the bridge or the send fails, the bot replies with a clear Arabic error and
   sends no partial sticker or voice note; there is no two-message fallback.
-- `#audio` / `sound` on videos, voice notes and media documents (including
+- `#audio` / `#sound` on videos, voice notes and media documents (including
   video/audio files sent as WhatsApp documents).
 - Sound-sticker sends are confirmed via WhatsApp `ack`; fractional audio
   durations are rounded to an integer, and video covers are animated and

@@ -6,6 +6,7 @@ const MAX_ENTRIES = 5_000;
 
 const requests = new Map();
 const commandClaims = new Map();
+const ackAt = new Map();
 
 function keyOf(chatWaId, sourceMessageId) {
   if (!chatWaId || !sourceMessageId) return null;
@@ -69,7 +70,28 @@ export function claimAudioCommand(
   return true;
 }
 
+/**
+ * Throttle the "processing your audio sticker" acknowledgement per chat/user.
+ * Two different audio requests arriving together should not produce two
+ * identical acknowledgement bubbles; the stickers themselves are still
+ * processed normally.
+ */
+export function claimAudioAck(chatWaId, userWaId, now = Date.now(), windowMs = 10_000) {
+  if (!chatWaId || !userWaId) return true;
+  const key = `${chatWaId}:${userWaId}`;
+  const last = ackAt.get(key) ?? 0;
+  if (now - last < Math.max(1_000, windowMs)) return false;
+  ackAt.set(key, now);
+  if (ackAt.size > MAX_ENTRIES) {
+    for (const [entry, value] of ackAt) {
+      if (now - value >= windowMs) ackAt.delete(entry);
+    }
+  }
+  return true;
+}
+
 export function resetAudioRequests() {
   requests.clear();
   commandClaims.clear();
+  ackAt.clear();
 }

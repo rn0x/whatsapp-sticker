@@ -1,9 +1,10 @@
 # Commands
 
 Commands are **English-only**. The bot's replies, welcome text and errors are
-**Arabic**. Command names are case-insensitive, accept an optional leading `#`,
-and surrounding whitespace is ignored. Only the aliases listed here are
-recognised; other text is treated as ordinary chat.
+**Arabic**. Command names are case-insensitive and must start with `#`; a
+plain `audio` or `sticker` is ordinary text/caption, not a command. Surrounding
+whitespace is ignored. Only the aliases listed here are recognised; other text is
+treated as ordinary chat.
 
 ```
 #sticker
@@ -25,8 +26,8 @@ recognised; other text is treated as ordinary chat.
 
 | Command | Private chat | Group member | Group admin | Global admin |
 |---|---|---|---|---|
-| `#sticker` / `s` / `sticker` | ✅ | ✅ | ✅ | ✅ |
-| `#audio` / `sound` | ✅ | ✅ | ✅ | ✅ |
+| `#sticker` / `#s` | ✅ | ✅ | ✅ | ✅ |
+| `#audio` / `#sound` | ✅ | ✅ | ✅ | ✅ |
 | `#name`, `#author` | ✅ | ✅ (own rights) | ✅ (own rights) | ✅ |
 | `#rights`, `#rights default` | ✅ | ✅ | ✅ | ✅ |
 | `#group name`, `#group author` | ❌ | ❌ | ✅ | ✅ |
@@ -71,7 +72,7 @@ passes the router rate limiter once and bypasses the automatic-media cooldown.
 A normal video or `#sticker` on a video produces an animated WebP sticker
 **without audio**. Use `#audio` when the sound should be preserved.
 
-### `#audio` (alias: `sound`)
+### `#audio` (alias: `#sound`)
 
 Requests an audio sticker on demand. It accepts a video or a voice/audio
 message, either attached to the command message or quoted in a reply.

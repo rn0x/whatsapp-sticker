@@ -1,7 +1,12 @@
-import test from 'node:test';
+import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestDb, silentLogger } from './helpers/db.mjs';
 import { audioCommand } from '../src/commands/audio.mjs';
+import { resetAudioRequests } from '../src/domain/audio-requests.mjs';
+
+beforeEach(() => {
+  resetAudioRequests();
+});
 
 function commandContext(ctx, message, quotedMessage = null) {
   const chat = ctx.repos.chats.getByWaId('audio-chat@c.us');
@@ -94,6 +99,65 @@ test('a double-tapped #audio command creates one job and one acknowledgement', a
       .map((job) => JSON.parse(job.payload_json))
       .filter((item) => item.text.includes('استلمت طلب الملصق الصوتي'));
     assert.equal(acks.length, 1, 'duplicate commands must not produce duplicate acknowledgements');
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('two #audio commands targeting the same video create one job', async () => {
+  const ctx = await createTestDb({
+    users: ['audio-chat@c.us'],
+    chats: [['audio-chat@c.us', 'private', 'AUTO']],
+  });
+  try {
+    resetAudioRequests();
+    const firstCommand = mediaMessage({ id: 'audio-same-source-cmd-1', type: 'chat', hasMedia: false });
+    const secondCommand = mediaMessage({ id: 'audio-same-source-cmd-2', type: 'chat', hasMedia: false });
+    const quoted = mediaMessage({ id: 'audio-same-source-video', type: 'video' });
+
+    const first = await audioCommand(commandContext(ctx, firstCommand, quoted));
+    const second = await audioCommand(commandContext(ctx, secondCommand, quoted));
+    assert.equal(first.queued, true);
+    assert.equal(second.queued, false);
+    assert.equal(second.duplicate, true);
+
+    const chat = ctx.repos.chats.getByWaId('audio-chat@c.us');
+    const jobs = ctx.repos.jobs.listByChat(chat.id, 20);
+    assert.equal(jobs.filter((job) => job.type === 'ingest').length, 1);
+    const acks = jobs
+      .filter((job) => job.type === 'text')
+      .map((job) => JSON.parse(job.payload_json))
+      .filter((item) => item.text.includes('استلمت طلب الملصق الصوتي'));
+    assert.equal(acks.length, 1);
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('two different audio requests get one acknowledgement, not two', async () => {
+  const ctx = await createTestDb({
+    users: ['audio-chat@c.us'],
+    chats: [['audio-chat@c.us', 'private', 'AUTO']],
+  });
+  try {
+    resetAudioRequests();
+    const first = await audioCommand(
+      commandContext(ctx, mediaMessage({ id: 'audio-different-source-1', type: 'video' })),
+    );
+    const second = await audioCommand(
+      commandContext(ctx, mediaMessage({ id: 'audio-different-source-2', type: 'video' })),
+    );
+    assert.equal(first.queued, true);
+    assert.equal(second.queued, true);
+
+    const chat = ctx.repos.chats.getByWaId('audio-chat@c.us');
+    const jobs = ctx.repos.jobs.listByChat(chat.id, 20);
+    assert.equal(jobs.filter((job) => job.type === 'ingest').length, 2);
+    const acks = jobs
+      .filter((job) => job.type === 'text')
+      .map((job) => JSON.parse(job.payload_json))
+      .filter((item) => item.text.includes('استلمت طلب الملصق الصوتي'));
+    assert.equal(acks.length, 1, 'the acknowledgement is throttled');
   } finally {
     await ctx.cleanup();
   }

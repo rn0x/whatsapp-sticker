@@ -218,12 +218,12 @@ router ── فحص الوضع + الترحيب + حد المعدل
 
 ## الأوامر
 
-الأوامر إنجليزية فقط، والردود عربية. `#` اختيارية، وحالة الأحرف غير مهمة.
+الأوامر إنجليزية فقط، والردود عربية. **يجب أن يبدأ كل أمر بـ `#`**؛ كتابة `audio` أو `sticker` بدون `#` تُعامل كنص عادي. حالة الأحرف غير مهمة.
 
 | الأمر | الوظيفة |
 |---|---|
-| `#sticker` (أو `s` / `sticker`) | تحويل المرفق أو الرسالة المردود عليها |
-| `#audio` (أو `sound`) | تحويل فيديو أو رسالة صوتية مردود عليها إلى ملصق صوتي |
+| `#sticker` (أو `#s`) | تحويل المرفق أو الرسالة المردود عليها |
+| `#audio` (أو `#sound`) | تحويل فيديو أو رسالة صوتية مردود عليها إلى ملصق صوتي |
 | `#name <text>` | اسم حزمة المستخدم |
 | `#author <text>` | مؤلف المستخدم |
 | `#rights` | عرض الحقوق الفعلية ومصدرها |
@@ -300,7 +300,7 @@ settings / DEFAULT_STICKER_NAME
   المجموعات) اضبط `ENABLE_AUDIO_STICKERS=true`. ملف `.env` في هذا التشغيل
   مفعّل بالفعل.
 - **الأمر `#audio` متاح دائمًا عند الطلب**: ردّ على فيديو أو رسالة صوتية
-  بالأمر `#audio` (أو `sound`)، أو أرسل الوسائط مع الأمر كتعليق.
+  بالأمر `#audio` (أو `#sound`)، أو أرسل الوسائط مع الأمر كتعليق.
   - يرسل ملصقًا صوتيًا واحدًا فقط: يُرفع الصوت ويُدمج مع الملصق في رسالة واحدة
     (embedded sound sticker).
   - **لا يوجد بديل من ملصق ورسالة صوتية منفصلين.** إذا لم يتوفر الجسر أو فشل
@@ -395,7 +395,7 @@ settings / DEFAULT_STICKER_NAME
 أو [المجموعة](https://chat.whatsapp.com/GioKV9P2pwwFdfnN04qBlT).
 
 **كيف أرسل ملصقًا صوتيًا؟**
-ردّ على فيديو أو رسالة صوتية بـ`#audio` أو `sound`. راجع [ملصقات الصوت](#ملصقات-الصوت).
+ردّ على فيديو أو رسالة صوتية بـ`#audio` أو `#sound`. راجع [ملصقات الصوت](#ملصقات-الصوت).
 
 **هل يعمل في المجموعات؟**
 نعم. الأوضاع: `OFF`، `AUTO`، `MENTION_ONLY`، `COMMAND_ONLY`. المشرف يغيّرها
@@ -554,7 +554,7 @@ examples. A local ONNX classifier screens every visual source in a worker
 thread before conversion; blocked media is held for human review and global
 admins can approve or reject it with `#nsfw`. Audio stickers are **not**
 officially supported by `whatsapp-web.js@1.34.8`; the feature is opt-in and
-capability-detected. The explicit `#audio` command (or `sound`) sends a single
+capability-detected. The explicit `#audio` command (or `#sound`) sends a single
 embedded sound sticker, and if the experimental bridge or the send fails, the
 bot replies with a clear error and sends no partial sticker or voice note —
 there is no two-message fallback.

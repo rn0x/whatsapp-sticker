@@ -29,8 +29,11 @@ export function parseCommand(body) {
   if (!text) return null;
   const tokens = text.split(' ');
   const rawFirst = tokens[0];
-  const hadHash = rawFirst.startsWith('#');
-  const first = (hadHash ? rawFirst.slice(1) : rawFirst).toLowerCase();
+  // Commands are explicit only: `audio` is ordinary text/caption, `#audio` is
+  // the command. This prevents a video caption such as "audio" from being
+  // executed as a command and producing duplicate stickers.
+  if (!rawFirst.startsWith('#')) return null;
+  const first = rawFirst.slice(1).toLowerCase();
   if (!COMMAND_NAMES.has(first)) return null;
   const name = COMMANDS[first];
   return {
@@ -39,7 +42,7 @@ export function parseCommand(body) {
     args: tokens.slice(1),
     argText: tokens.slice(1).join(' '),
     raw: text,
-    hadHash,
+    hadHash: true,
   };
 }
 

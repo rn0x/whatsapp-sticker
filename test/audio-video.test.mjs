@@ -264,6 +264,41 @@ test('#audio on a video sends one embedded sound sticker when the bridge works',
   }
 });
 
+test('two ingest events for the same audio content create one audio job', { timeout: 60_000 }, async () => {
+  const sender = recordingSender();
+  const audioService = embeddedAudioService();
+  const { ctx, worker } = await prepareVideoAudioCase({ sender, audioService });
+  try {
+    const { job } = ctx.queue.enqueue({
+      idempotencyKey: `video-audio-duplicate-${Date.now()}`,
+      chatWaId: 'video-audio-chat@c.us',
+      userWaId: 'video-audio@c.us',
+      type: 'ingest',
+      payload: {
+        sourceMessageId: 'video-source-duplicate',
+        requestMessageId: 'video-request-duplicate',
+        kind: 'video_audio',
+        explicitAudio: true,
+        automatic: false,
+        skipRateLimit: true,
+        chatWaId: 'video-audio-chat@c.us',
+        userWaId: 'video-audio@c.us',
+        quotedMessageId: 'video-request-duplicate',
+      },
+    });
+    const result = await worker(job, { signal: new AbortController().signal });
+    assert.equal(result.skipped, 'duplicate-audio-content');
+
+    const chat = ctx.repos.chats.getByWaId('video-audio-chat@c.us');
+    const audioJobs = ctx.repos.jobs
+      .listByChat(chat.id, 20)
+      .filter((row) => row.type === 'audio_sticker');
+    assert.equal(audioJobs.length, 1, 'one content hash must create one audio job');
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
 test('#audio on a long video matches the animated cover duration to the audio', { timeout: 120_000 }, async () => {
   const sender = recordingSender();
   const audioService = embeddedAudioService();

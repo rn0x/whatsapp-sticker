@@ -1,6 +1,10 @@
 import { replyText, messageIdOf } from './helpers.mjs';
 import { audioTargetKind, hasConvertibleMedia } from '../whatsapp/triggers.mjs';
-import { claimAudioCommand, markAudioRequested } from '../domain/audio-requests.mjs';
+import {
+  claimAudioAck,
+  claimAudioCommand,
+  markAudioRequested,
+} from '../domain/audio-requests.mjs';
 
 export async function audioCommand(ctx) {
   const current = ctx.message;
@@ -73,7 +77,7 @@ export async function audioCommand(ctx) {
   // WhatsApp bridge is slow on some videos. Acknowledge only the command that
   // actually created the job, never a duplicate. In groups the sticker itself
   // is the confirmation and an extra message would be noisy.
-  if (created && !ctx.isGroup) {
+  if (created && !ctx.isGroup && claimAudioAck(ctx.chatWaId, ctx.userWaId)) {
     try {
       replyText(ctx, '⏳ استلمت طلب الملصق الصوتي. جاري المعالجة، وسيصلك الملصق هنا.', {
         suffix: 'audio-ack',

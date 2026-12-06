@@ -261,6 +261,24 @@ export function createJobWorker({
       }
 
       const audioKind = payload.kind === 'audio' || payload.kind === 'video_audio';
+
+      // Two WhatsApp events can carry the same video with different message ids.
+      // Deduplicate by content hash so one video cannot produce two sound
+      // stickers, even if it arrives through two different message objects.
+      if (
+        audioKind &&
+        cooldown?.isDuplicate(
+          `audio-content:${job.user_id}:${source.sha256}`,
+          60_000,
+        )
+      ) {
+        logger.info(
+          { job_id: job.id, sha: source.sha256.slice(0, 12) },
+          'duplicate audio content skipped',
+        );
+        return { skipped: 'duplicate-audio-content', sha256: source.sha256 };
+      }
+
       const stickerType = audioKind ? 'audio_sticker' : 'sticker';
       const key = `sticker:${payload.chatWaId}:${payload.userWaId}:${payload.requestMessageId}:${source.sha256}`;
       const enqueued = queue.enqueue({

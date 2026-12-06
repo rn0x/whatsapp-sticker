@@ -14,7 +14,7 @@ This is the most important caveat in the project.
 
 - `ENABLE_AUDIO_STICKERS` defaults to `false`. Automatic audio messages receive
   a polite Arabic notice and are not converted.
-- The explicit `#audio` (or `sound`) command is available on demand even when
+- The explicit `#audio` (or `#sound`) command is available on demand even when
   automatic processing is off. Reply to a video or voice note with it, or attach
   the media with the command as a caption.
 - With `AUDIO_STICKER_EXPERIMENTAL=true` (default), `#audio` probes internal
