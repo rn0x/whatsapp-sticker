@@ -21,6 +21,8 @@ All notable changes to this project are documented here.
 - A pending normal sticker is cancelled when `#audio` is requested for the same
   image/video before the normal sticker is sent, avoiding two stickers for one
   source.
+- Duplicate automatic media events for the same content now send one normal
+  sticker instead of two, while explicit `#sticker` requests still work.
 - Missing `WWebJS` helpers during sound-sticker preparation are treated as a
   safe retryable failure (nothing was sent yet) instead of an immediate dead
   letter.

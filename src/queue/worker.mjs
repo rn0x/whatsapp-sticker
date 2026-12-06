@@ -52,6 +52,7 @@ function payloadOf(job) {
 // sound sticker.
 const AUTO_VIDEO_AUDIO_GRACE_MS = 3_000;
 const EXPLICIT_AUDIO_DEDUPE_MS = 30_000;
+const AUTO_STICKER_DEDUPE_MS = 30_000;
 const NSFW_HELD_MESSAGE =
   '🛑 تم إيقاف هذا المحتوى للمراجعة، ولن يتم إنشاء الملصق الآن. سيراجعه مشرف البوت.';
 
@@ -492,6 +493,20 @@ export function createJobWorker({
         return { skipped: 'explicit-audio' };
       }
 
+      // In AUTO mode a redelivered message (or a second WhatsApp event for the
+      // same file) can create a second ingest job with the same content hash.
+      // Suppress the duplicate automatic send without blocking an explicit
+      // #sticker request for the same source.
+      const autoSentKey = `auto-sticker-sent:${job.user_id}:${job.chat_id}:${source.sha256}`;
+      if (payload.automatic && cooldown?.has?.(autoSentKey)) {
+        logger.info(
+          { job_id: job.id, sha: source.sha256.slice(0, 12) },
+          'duplicate automatic sticker send skipped',
+        );
+        jobFinished = true;
+        return { deduplicated: true, reason: 'recent automatic sticker' };
+      }
+
       const screening = await screenSource({
         nsfwService,
         repos,
@@ -540,6 +555,7 @@ export function createJobWorker({
       consumeQuota({ repos, jobId: job.id });
       quotaConsumed = true;
       jobFinished = true;
+      if (payload.automatic) cooldown?.mark?.(autoSentKey, AUTO_STICKER_DEDUPE_MS);
       return {
         cacheKey,
         bytes: output.outputStat.size,

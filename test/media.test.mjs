@@ -175,6 +175,58 @@ test('corrupt media produces a user-facing error and never crashes the worker', 
   }
 });
 
+test('a duplicate automatic media event sends only one normal sticker', { timeout: 60_000 }, async () => {
+  const ctx = await createTestDb({
+    overrides: { RL_COOLDOWN_SECONDS: '0' },
+    users: ['auto-dup@c.us'],
+    chats: [['auto-dup-chat@c.us', 'private', 'AUTO']],
+  });
+  try {
+    const png = await pngBase64();
+    const service = fakeService({ data: png, mimetype: 'image/png' });
+    const sender = recordingSender();
+    const worker = createJobWorker({
+      service,
+      repos: ctx.repos,
+      queue: ctx.queue,
+      sender,
+      config: ctx.config,
+      logger: { debug() {}, info() {}, warn() {}, error() {} },
+      audioService: { async processAudioSticker() { return { mode: 'disabled' }; } },
+      cooldown: new Cooldown(),
+    });
+
+    async function ingestAutomatic(id) {
+      const { job } = ctx.queue.enqueue({
+        idempotencyKey: `auto-dup-ingest-${id}`,
+        chatWaId: 'auto-dup-chat@c.us',
+        userWaId: 'auto-dup@c.us',
+        type: 'ingest',
+        payload: {
+          sourceMessageId: id,
+          requestMessageId: id,
+          kind: 'visual',
+          automatic: true,
+          chatWaId: 'auto-dup-chat@c.us',
+          userWaId: 'auto-dup@c.us',
+        },
+      });
+      const result = await worker(job, { signal: new AbortController().signal });
+      return ctx.repos.jobs.getById(result.stickerJobId);
+    }
+
+    const first = await ingestAutomatic('auto-dup-source-1');
+    const second = await ingestAutomatic('auto-dup-source-2');
+    await worker(first, { signal: new AbortController().signal });
+    const duplicate = await worker(second, { signal: new AbortController().signal });
+
+    assert.equal(duplicate.deduplicated, true);
+    assert.equal(sender.calls.stickers, 1, 'the same content must not be sent twice');
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
 test('a normal sticker is cancelled when the same source was requested as audio', { timeout: 60_000 }, async () => {
   const ctx = await createTestDb({
     users: ['audio-cancel@c.us'],
