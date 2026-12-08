@@ -114,7 +114,7 @@
   وإرسال بشري متدرّج (تأخير عشوائي + مؤشر كتابة + تسلسل لكل محادثة) لتقليل
   بصمة البوت وتخفيف مخاطر الحظر.
 - **أوامر فقط دائمًا**: لا يوجد تحويل تلقائي في الخاص أو المجموعات. يعمل البوت
-  فقط عند إرسال `#sticker` أو `#audio`، ولا توجد أوضاع `AUTO`/`MENTION_ONLY`/`OFF`.
+  فقط عند إرسال `#sticker` أو `#audio`، ولا توجد أي أوضاع محادثات أو تحويل تلقائي.
 - **حقوق شخصية**: `stickerName`/`stickerAuthor` بتوريث مستخدم > اسم العضو > العام،
   مع إمكانية تغيير حقوق كل شخص عبر `#name` و`#author`.
 - **ترحيب عربي مرة واحدة** وأوامر إنجليزية فقط.
@@ -163,7 +163,7 @@ docker compose logs -f sticker-bot
 | المتغير | الافتراضي | الوصف |
 |---|---|---|
 | `ADMIN_NUMBERS` | فارغ | أرقام المشرفين العامّين (أرقام فقط مع رمز الدولة) |
-| `DEFAULT_DAILY_QUOTA` | `30` | حد الملصقات لكل مستخدم خلال 24 ساعة متدحرجة |
+| `DEFAULT_DAILY_QUOTA` | `30` | حد الملصقات لكل مستخدم خلال 24 ساعة متدحرجة (المشرف العام بلا حد) |
 | `WORKER_CONCURRENCY` | `0` | 0 = تلقائي حسب أنوية المعالج |
 | `MAX_INFLIGHT_PER_USER` | `2` | عدالة الجدولة |
 | `MAX_INPUT_MB` | `100` | أقصى حجم إدخال |
@@ -270,10 +270,10 @@ settings / DEFAULT_STICKER_NAME
 - التصنيفات (`stickerCategories`) عامة من `DEFAULT_STICKER_CATEGORIES`.
 - تُنظّف النصوص من محارف التحكم والأسطر وتُقصّ عند `MAX_RIGHTS_LENGTH`.
 - تُرسل الحقوق مع كل ملصق كـ`stickerName` و`stickerAuthor`.
-- عندما يكون الاسم الشخصي أو الجماعي فارغًا، يستخدم البوت تلقائيًا اسم المتكلم
+- عندما يكون الاسم الشخصي فارغًا، يستخدم البوت تلقائيًا اسم المتكلم
   للحزمة واسم البوت للمؤلف؛ يتحول إلى قيم `.env` إذا تعذّر الحصول علىهما.
-- يعرض الأمر `#rights` المصدر الفعلي (`personal` / `group` / `member` /
-  `bot` / `global`) لكل حقل.
+- يعرض الأمر `#rights` المصدر الفعلي (`user` / `member` / `bot` / `global`)
+  لكل حقل.
 
 ## ملصقات الصوت
 
@@ -527,8 +527,8 @@ three-scope token-bucket rate limiting, fair scheduling with per-user
 concurrency limits and aging, SHA-256 deduplication, and a sharp/ffmpeg media
 pipeline producing 512×512 WebP stickers under 1 MB.
 
-Features include English commands with Arabic replies, per-user/group/global
-rights inheritance, private and group chat modes, one-time onboarding, pino
+Features include English commands with Arabic replies, per-user rights
+inheritance, a deliberately command-only message gate, one-time onboarding, pino
 JSON logs, `/healthz`, `/readyz`, `/metrics`, Docker Compose, systemd and PM2
 examples. A local ONNX classifier screens every visual source in a worker
 thread before conversion; blocked media is held for human review and global

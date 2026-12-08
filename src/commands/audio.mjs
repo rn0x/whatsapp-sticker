@@ -84,6 +84,7 @@ export async function audioCommand(ctx) {
       explicitAudio: true,
       automatic: false,
       skipRateLimit: true,
+      isAdmin: Boolean(ctx.isGlobalAdmin),
       chatWaId: ctx.chatWaId,
       userWaId: ctx.userWaId,
       quotedMessageId: requestId,

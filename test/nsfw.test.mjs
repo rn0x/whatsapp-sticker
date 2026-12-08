@@ -353,7 +353,7 @@ test('the NSFW alert preview sends the held media with the review caption', { ti
   }
 });
 
-test('rejecting a review releases the pin and notifies a private requester', { timeout: 60_000 }, async () => {
+test('rejecting a review releases the pin without notifying the requester', { timeout: 60_000 }, async () => {
   const { ctx, result } = await blockedContext();
   try {
     const review = ctx.repos.nsfwReviews.getById(result.reviewId);
@@ -370,8 +370,7 @@ test('rejecting a review releases the pin and notifies a private requester', { t
     assert.equal(ctx.repos.mediaCache.get(review.source_sha256).ref_count, 0);
 
     const notices = textJobsFor(ctx, ctx.chats[0].id);
-    assert.equal(notices.length, 2, 'held notice plus rejection notice');
-    assert.ok(notices.some((notice) => /تعذّر إنشاء الملصق/.test(notice.payload.text)));
+    assert.equal(notices.length, 1, 'only the held notice is queued for the requester');
   } finally {
     await ctx.cleanup();
   }

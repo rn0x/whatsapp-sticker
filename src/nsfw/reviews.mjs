@@ -1,6 +1,5 @@
 import { statSafe } from '../util/media-io.mjs';
 import { JobAbortedError } from '../util/errors.mjs';
-import { claimNotice } from '../domain/notices.mjs';
 
 const ACTIVE_JOB_STATES = new Set(['queued', 'running', 'retrying']);
 
@@ -421,27 +420,8 @@ export async function rejectReview({
     now,
   );
 
-  if (!String(rejected.chat_wa_id).endsWith('@g.us')) {
-    // Bulk rejection must not become its own spam source. Apply the same
-    // durable error budget as other terminal user notices when config is given.
-    const budget = config
-      ? claimNotice({ repos, config, userId: rejected.user_id, kind: 'error', now })
-      : { allowed: true };
-    if (budget.allowed) {
-      try {
-        queue.enqueueText({
-          chatWaId: rejected.chat_wa_id,
-          userWaId: rejected.user_wa_id,
-          text: 'تعذّر إنشاء الملصق من هذا المحتوى بعد المراجعة.',
-          idempotencyKey: `nsfw-rejected:${rejected.id}`,
-          priority: 7,
-        });
-      } catch (error) {
-        logger?.warn({ err: error.message }, 'failed to queue NSFW rejection notice');
-      }
-    }
-  }
-
+  // Rejection is an admin-only moderation decision. Do not notify the user:
+  // the requesting admin receives the command confirmation instead.
   logger?.info({ review: rejected.short_id }, 'NSFW review rejected');
   return { ok: true, review: rejected };
 }

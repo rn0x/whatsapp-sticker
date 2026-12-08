@@ -23,3 +23,16 @@ export function jobKey(parts) {
     .map((part) => (part === null || part === undefined ? '' : String(part)))
     .join('|');
 }
+
+// WhatsApp occasionally emits synthetic events with a placeholder sender such
+// as `0@c.us`. Queueing a welcome or notice for that id makes `sendText` hang
+// until its 60s timeout, so reject anything that cannot be a real chat.
+const WA_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}@(c\.us|s\.whatsapp\.net|lid|g\.us)$/i;
+
+export function isValidWaId(value) {
+  if (typeof value !== 'string') return false;
+  const id = value.trim();
+  if (!WA_ID_RE.test(id)) return false;
+  const digits = id.split('@')[0];
+  return !/^0+$/.test(digits);
+}

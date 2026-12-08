@@ -66,6 +66,7 @@ export async function stickerCommand(ctx) {
       kind,
       automatic: false,
       skipRateLimit: true,
+      isAdmin: Boolean(ctx.isGlobalAdmin),
       chatWaId: ctx.chatWaId,
       userWaId: ctx.userWaId,
       quotedMessageId: requestId,

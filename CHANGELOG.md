@@ -6,6 +6,10 @@ All notable changes to this project are documented here.
 
 ### Changed
 
+- Global admins (`ADMIN_NUMBERS`) are exempt from the rolling daily quota and no
+  longer create `quota_ledger` rows.
+- Rejecting an NSFW review no longer notifies the requester. The admin who ran
+  `#nsfw reject` receives the confirmation instead.
 - Removed per-chat modes (`OFF`, `MENTION_ONLY`, `COMMAND_ONLY`, `AUTO`) and the
   `#mode` command. The bot is now command-only in private chats and groups:
   media is converted only by `#sticker` / `#audio`, and plain media or text is
@@ -17,6 +21,15 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- Video frame extraction and sticker conversion now recover from FFmpeg 7's
+  `Invalid color range` / `Invalid color space` error by rewriting the reserved
+  H.264/HEVC colour metadata with a bitstream filter. `ffmpeg-static` is pinned
+  to the FFmpeg 6.0 build that handles these files directly.
+- Synthetic WhatsApp ids such as `0@c.us` are rejected before a welcome or text
+  job is queued. This was the cause of `WhatsApp sendText timed out after
+  60000ms` on first contact.
+- `#audio` on a silent video now sends a clear "no audio track" notice and stops
+  instead of creating a dead-letter job and an admin alert.
 - `audio_sticker` jobs no longer crash with `Cannot read properties of undefined
   (reading 'slice')`; the duplicate check now uses the job's source SHA-256.
 - Animated WebP sources are inspected for NSFW with sharp instead of ffmpeg's

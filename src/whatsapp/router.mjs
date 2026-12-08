@@ -7,6 +7,7 @@ import { RateLimitedError, userMessageFor, isAppError } from '../util/errors.mjs
 import { parseCommand } from './triggers.mjs';
 import { clientBotName, messageSenderName } from './identity.mjs';
 import { createAdminResolver, normalizeNumber } from './admin.mjs';
+import { isValidWaId } from '../util/ids.mjs';
 
 function messageKey(message) {
   return message?.id?._serialized ?? `${message?.timestamp ?? Date.now()}`;
@@ -99,7 +100,7 @@ export function createRouter({ service, repos, queue, sender, config, logger }) 
   async function handleGroupJoin(notification) {
     try {
       const chatWaId = notification?.chatId;
-      if (!chatWaId?.endsWith('@g.us')) return;
+      if (!isValidWaId(chatWaId) || !chatWaId.endsWith('@g.us')) return;
       const botWid = service.getBotWid();
       if (!botWid) return;
 
@@ -114,6 +115,7 @@ export function createRouter({ service, repos, queue, sender, config, logger }) 
       if (!botAdded) return;
 
       const authorWaId = notification.author || botWid;
+      if (!isValidWaId(authorWaId)) return;
       const user = repos.users.upsert(authorWaId);
       if (user.is_blocked) return;
       const chat = repos.chats.upsert(chatWaId, 'group');
@@ -145,6 +147,13 @@ export function createRouter({ service, repos, queue, sender, config, logger }) 
     if (!chatWaId || !userWaId) return;
     if (message.isStatus) return;
     if (chatWaId.includes('@broadcast') || chatWaId.includes('@newsletter')) return;
+    if (!isValidWaId(chatWaId) || !isValidWaId(userWaId)) {
+      logger.debug(
+        { chat_wa_id: chatWaId, user_wa_id: userWaId, type: message.type },
+        'message ignored; sender or chat id is not a valid WhatsApp id',
+      );
+      return;
+    }
 
     const isGroup = chatWaId.endsWith('@g.us');
     const type = isGroup ? 'group' : 'private';

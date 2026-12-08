@@ -216,6 +216,8 @@ VALUES (?, ?, ?, 1, 0, ?, ?);
 - Expired rows are deleted by the periodic sweep.
 - The limit is `quota.daily_limit` in `settings` when present, otherwise
   `DEFAULT_DAILY_QUOTA`.
+- Global admins (`ADMIN_NUMBERS`) are exempt: their jobs skip the reservation
+  entirely and do not write a `quota_ledger` row.
 
 The acceptance test runs 100 concurrent reservations against a limit of 10 and
 asserts exactly 10 succeed.

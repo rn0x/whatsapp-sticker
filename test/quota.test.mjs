@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Worker } from 'node:worker_threads';
 import { createTestDb } from './helpers/db.mjs';
+import { reserveQuota, quotaStatus } from '../src/domain/quota.mjs';
 
 test('quota reservation is atomic under 100 concurrent attempts', { timeout: 60_000 }, async () => {
   const ctx = await createTestDb({ users: ['quota-user@c.us'] });
@@ -86,6 +87,34 @@ test('quota consumption and release update the rolling window', async () => {
         }),
       (error) => error.code === 'QUOTA_EXCEEDED' && error.retryAfterMs > 0,
     );
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('global admins bypass the daily quota without writing ledger rows', async () => {
+  const ctx = await createTestDb({ users: ['15550001111@c.us'] });
+  try {
+    const userId = ctx.users[0].id;
+    for (let index = 0; index < 5; index += 1) {
+      const reservation = reserveQuota({
+        repos: ctx.repos,
+        config: ctx.config,
+        userId,
+        jobId: `admin-job-${index}`,
+        unlimited: true,
+      });
+      assert.equal(reservation.unlimited, true);
+      assert.equal(reservation.remaining, Number.POSITIVE_INFINITY);
+    }
+    const status = quotaStatus({
+      repos: ctx.repos,
+      config: ctx.config,
+      userId,
+      unlimited: true,
+    });
+    assert.equal(status.unlimited, true);
+    assert.equal(ctx.repos.quota.status(userId, ctx.config.quota.defaultLimit).used, 0);
   } finally {
     await ctx.cleanup();
   }

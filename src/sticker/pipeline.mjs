@@ -20,6 +20,21 @@ import {
 
 export const FFMPEG = ffmpegPath || 'ffmpeg';
 
+// FFmpeg 7 rejects streams with the H.264/HEVC reserved colour metadata value
+// (common in WhatsApp-exported videos). Rewriting the bitstream metadata is a
+// safe, lossless workaround and keeps sticker conversion working.
+const COLOR_RANGE_ERROR_RE = /Invalid color (?:range|space)/i;
+const METADATA_FILTERS = [
+  'h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1',
+  'hevc_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1',
+];
+
+function withInputBitstreamFilter(args, filter) {
+  const index = args.indexOf('-i');
+  if (index === -1) return args;
+  return [...args.slice(0, index), '-bsf:v', filter, ...args.slice(index)];
+}
+
 // Do not let libvips keep file handles open: Windows will refuse to unlink cached
 // inputs/outputs during media-cache cleanup while a handle is still held.
 sharp.cache({ files: 0, items: 128, memory: 64 });
@@ -222,7 +237,22 @@ async function convertWithFfmpeg(
     'webp',
     outputPath,
   ];
-  await runFfmpeg(args, { timeoutMs: config.sticker.ffmpegTimeoutMs });
+  try {
+    await runFfmpeg(args, { timeoutMs: config.sticker.ffmpegTimeoutMs });
+  } catch (error) {
+    if (!COLOR_RANGE_ERROR_RE.test(String(error.message ?? ''))) throw error;
+    for (const filter of METADATA_FILTERS) {
+      try {
+        await runFfmpeg(withInputBitstreamFilter(args, filter), {
+          timeoutMs: config.sticker.ffmpegTimeoutMs,
+        });
+        return;
+      } catch {
+        // Try the next codec-specific metadata filter.
+      }
+    }
+    throw error;
+  }
 }
 
 export async function convertToSticker(inputPath, outputPath, options) {

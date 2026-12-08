@@ -21,7 +21,7 @@ containers or PM2 cluster workers against the same `AUTH_DATA_PATH`.
 ```bash
 npm ci
 cp .env.example .env          # Windows: copy .env.example .env
-# edit .env - set ADMIN_NUMBERS, quota, modes, etc.
+# edit .env - set ADMIN_NUMBERS, quota, limits, etc.
 npm test
 npm start
 ```

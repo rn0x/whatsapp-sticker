@@ -190,9 +190,28 @@ PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
   `STICKER_CONVERSION_ATTEMPTS`.
 - Static GIF/WebP conversion falls back from sharp to ffmpeg automatically.
 
+### `Invalid color range` / `Invalid color space` during video conversion
+
+FFmpeg 7 rejects H.264/HEVC streams that carry the reserved colour metadata
+value (`yuv420p(tv, reserved, ...)`), which is common in WhatsApp-exported
+videos. The bot rewrites that metadata losslessly with the `h264_metadata` or
+`hevc_metadata` bitstream filter and retries, so no user action is needed. If
+you see this on an even newer codec, extract a frame manually:
+
+```bash
+node_modules/ffmpeg-static/ffmpeg -i broken.mp4 -frames:v 1 frame.jpg
+```
+
+### `The video has no audio track`
+
+`#audio` only works on videos with a real audio stream. A silent video or a GIF
+cannot produce a sound sticker; the bot now replies with a clear Arabic notice
+instead of leaving a dead-letter job. Use `#sticker` for a normal animated
+sticker.
+
 ### `Media exceeds the configured input size limit`
 
-Default 16 MB (`MAX_INPUT_MB`). WhatsApp itself may reject larger files. Raise
+Default 100 MB (`MAX_INPUT_MB`). WhatsApp itself may reject larger files. Raise
 the limit only with enough RAM/disk, and remember output is still capped at
 `STICKER_MAX_BYTES` (1 MB).
 
@@ -287,6 +306,19 @@ The next startup force-expires all leases and sweeps them back to `queued`
 (``attempts + 1``) or `dead`. If this does not happen, verify the process is
 using the same `DB_PATH` and that the clock is correct.
 
+### `WhatsApp sendText timed out after 60000ms`
+
+This used to happen when WhatsApp emitted a synthetic sender such as `0@c.us`
+and the bot tried to send it a welcome. The router and the queue now reject
+invalid WhatsApp ids before any job is created. If it still appears:
+
+- Check the `chat_wa_id` in the job payload; it should be a real
+  `...@c.us`, `...@lid` or `...@g.us` id.
+- An old text job for `0@c.us` may remain in the database; it will be dropped
+  without a retry.
+- If a valid chat hangs, restart WhatsApp Web or the container; a wedged page
+  can make every `sendText` time out.
+
 ### Jobs become `dead`
 
 Inspect:
@@ -338,6 +370,8 @@ Expected only in rare crash windows. Check:
 
 - Change the default with `DEFAULT_DAILY_QUOTA`, or the runtime setting
   `quota.daily_limit` in the `settings` table.
+- Global admins (`ADMIN_NUMBERS`) are always exempt from the daily quota and
+  do not create ledger rows.
 
 ### Users see «الطلبات سريعة جدًا»
 
@@ -356,7 +390,7 @@ RL_GLOBAL_BURST=120
 Automatic duplicate media within `RL_COOLDOWN_SECONDS` is silently skipped by
 design; explicit `#sticker` is not affected.
 
-## Commands and modes
+## Commands
 
 ### Command has no effect
 

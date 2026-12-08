@@ -8,6 +8,31 @@ export const NSFW_FRAME_BYTES = NSFW_FRAME_SIZE * NSFW_FRAME_SIZE * 3;
 
 const FFMPEG = ffmpegPath || 'ffmpeg';
 
+// FFmpeg 7 rejects H.264/HEVC streams whose colour metadata is the reserved
+// value 3 (common in WhatsApp-exported videos) with "Invalid color range".
+// Rewriting the metadata in the bitstream is enough; no re-encode is needed.
+const COLOR_RANGE_ERROR_RE = /Invalid color (?:range|space)/i;
+const METADATA_FILTERS = [
+  'h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1',
+  'hevc_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1',
+];
+
+function withInputBitstreamFilter(args, filter) {
+  const index = args.indexOf('-i');
+  if (index === -1) return args;
+  return [...args.slice(0, index), '-bsf:v', filter, ...args.slice(index)];
+}
+
+function framesFromStdout(stdout, frameLimit) {
+  const expected = frameLimit * NSFW_FRAME_BYTES;
+  const frames = [];
+  const usable = Math.min(stdout.length, expected + NSFW_FRAME_BYTES);
+  for (let offset = 0; offset + NSFW_FRAME_BYTES <= usable; offset += NSFW_FRAME_BYTES) {
+    frames.push(stdout.subarray(offset, offset + NSFW_FRAME_BYTES));
+  }
+  return frames;
+}
+
 function runFfmpeg(args, { timeoutMs = 30_000, signal, maxStdoutBytes = 16 * 1024 * 1024 } = {}) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
@@ -170,42 +195,47 @@ export async function extractVideoFrames(
     fps = Math.min(30, Math.max(0.0001, (frameLimit - 1) / durationSec));
   }
 
-  const { stdout, stderr } = await runFfmpeg(
-    [
-      '-hide_banner',
-      '-nostdin',
-      '-loglevel',
-      'error',
-      '-i',
-      sourcePath,
-      '-an',
-      '-sn',
-      '-dn',
-      '-vf',
-      `fps=${fps.toFixed(6)},scale=${NSFW_FRAME_SIZE}:${NSFW_FRAME_SIZE}:flags=bilinear`,
-      '-frames:v',
-      String(frameLimit),
-      '-f',
-      'rawvideo',
-      '-pix_fmt',
-      'rgb24',
-      'pipe:1',
-    ],
-    {
-      timeoutMs,
-      signal,
-      maxStdoutBytes: frameLimit * NSFW_FRAME_BYTES + NSFW_FRAME_BYTES,
-    },
-  );
+  const baseArgs = [
+    '-hide_banner',
+    '-nostdin',
+    '-loglevel',
+    'error',
+    '-i',
+    sourcePath,
+    '-an',
+    '-sn',
+    '-dn',
+    '-vf',
+    `fps=${fps.toFixed(6)},scale=${NSFW_FRAME_SIZE}:${NSFW_FRAME_SIZE}:flags=bilinear`,
+    '-frames:v',
+    String(frameLimit),
+    '-f',
+    'rawvideo',
+    '-pix_fmt',
+    'rgb24',
+    'pipe:1',
+  ];
+  const runOptions = {
+    timeoutMs,
+    signal,
+    maxStdoutBytes: frameLimit * NSFW_FRAME_BYTES + NSFW_FRAME_BYTES,
+  };
 
-  const frames = [];
-  for (let offset = 0; offset + NSFW_FRAME_BYTES <= stdout.length; offset += NSFW_FRAME_BYTES) {
-    frames.push(stdout.subarray(offset, offset + NSFW_FRAME_BYTES));
+  let last = await runFfmpeg(baseArgs, runOptions);
+  let frames = framesFromStdout(last.stdout, frameLimit);
+
+  if (frames.length === 0 && COLOR_RANGE_ERROR_RE.test(last.stderr)) {
+    for (const filter of METADATA_FILTERS) {
+      last = await runFfmpeg(withInputBitstreamFilter(baseArgs, filter), runOptions);
+      frames = framesFromStdout(last.stdout, frameLimit);
+      if (frames.length > 0) break;
+    }
   }
+
   if (frames.length === 0) {
     throw new CorruptMediaError(
       `No video frames could be extracted for NSFW inspection${
-        stderr ? `: ${stderr.trim().slice(0, 300)}` : ''
+        last.stderr ? `: ${last.stderr.trim().slice(0, 300)}` : ''
       }`,
     );
   }

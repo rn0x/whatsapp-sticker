@@ -214,9 +214,9 @@ There are no per-chat modes. In private chats and groups alike:
 - text without a recognised `#` command is ignored;
 - there is no mention-based or automatic conversion path.
 
-Commands are subject to the rolling quota and the three token buckets. When a
-limit rejects a command, the job is deferred rather than dropped; the user is
-not spammed.
+Commands are subject to the rolling quota and the three token buckets. Global
+admins are exempt from the daily quota. When a limit rejects a command, the job
+is deferred rather than dropped; the user is not spammed.
 
 ## Onboarding
 
@@ -236,5 +236,5 @@ job, so it never blocks the first command.
 - Rate limit: «الطلبات سريعة جدًا. سأعالج طلبك بعد قليل.»
 - Corrupt media: «تعذّر قراءة الوسائط. قد يكون الملف تالفًا أو غير مكتمل.»
 - Permission: «هذا الأمر متاح للمشرفين فقط.»
-- Audio disabled: «ملصقات الصوت غير مفعّلة حاليًا...»
+- Audio without a track: «الفيديو لا يحتوي على مسار صوتي، لذلك لا يمكن تحويله إلى ملصق صوتي. أرسل فيديو بصوت أو رسالة صوتية.»
 - NSFW held: «🛑 تم إيقاف هذا المحتوى للمراجعة، ولن يتم إنشاء الملصق الآن. سيراجعه مشرف البوت.»

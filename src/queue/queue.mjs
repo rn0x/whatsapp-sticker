@@ -1,4 +1,5 @@
 import { sha256Hex } from '../util/redact.mjs';
+import { isValidWaId } from '../util/ids.mjs';
 import { computeRetryDelay } from '../util/backoff.mjs';
 import { JOB_STATE } from './states.mjs';
 import { QuotaExceededError, RateLimitedError, isRetryable } from '../util/errors.mjs';
@@ -11,6 +12,11 @@ export class DurableQueue {
   }
 
   resolveOwner({ chatWaId, userWaId }) {
+    if (!isValidWaId(chatWaId) || !isValidWaId(userWaId)) {
+      const error = new Error('Cannot enqueue a job for an invalid WhatsApp id');
+      error.code = 'INVALID_PRINCIPAL';
+      throw error;
+    }
     const chat = this.repos.chats.getByWaId(chatWaId);
     const user = this.repos.users.getByWaId(userWaId);
     if (!chat || !user) {

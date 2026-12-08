@@ -13,6 +13,7 @@ import { stickerCacheKey } from '../domain/dedup.mjs';
 import { isAudioRequested } from '../domain/audio-requests.mjs';
 import { clientBotName, contactDisplayName } from '../whatsapp/identity.mjs';
 import { createAdminResolver, normalizeNumber } from '../whatsapp/admin.mjs';
+import { isValidWaId } from '../util/ids.mjs';
 import { sleep } from '../util/clock.mjs';
 import { convertToSticker, detectMediaType } from '../sticker/pipeline.mjs';
 import { extractAudio } from '../sticker/audio-sticker.mjs';
@@ -25,6 +26,7 @@ import {
   TransientError,
   UnsupportedMediaError,
   MediaTooLargeError,
+  CorruptMediaError,
   QuotaExceededError,
   isRetryable,
   userMessageFor,
@@ -111,6 +113,13 @@ export function createJobWorker({
   async function handleText(job, payload) {
     const chat = repos.chats.getById(job.chat_id);
     if (!chat) throw new TransientError('Text job references an unknown chat');
+    if (!isValidWaId(chat.wa_id)) {
+      logger.warn(
+        { job_id: job.id, chat_wa_id: chat.wa_id },
+        'text job dropped because the chat id is not a valid WhatsApp id',
+      );
+      return { skipped: 'invalid-chat' };
+    }
     await sender.sendText(chat.wa_id, payload.text, {
       quotedMessageId: payload.quotedMessageId ?? null,
       urgent: Boolean(payload.adminAlert),
@@ -224,7 +233,7 @@ export function createJobWorker({
   async function handleIngest(job, payload, ctx) {
     let source = null;
     try {
-      if (payload.automatic && !payload.skipRateLimit) {
+      if (payload.automatic && !payload.skipRateLimit && !payload.isAdmin) {
         enforceRateLimit({
           repos,
           config,
@@ -235,9 +244,14 @@ export function createJobWorker({
 
         // Check the quota *before* downloading, hashing, and screening a file.
         // There is no point spending bandwidth/CPU on media that cannot be
-        // converted today.
-        const quota = quotaStatus({ repos, config, userId: job.user_id });
-        if (quota.remaining <= 0) {
+        // converted today. Global admins are exempt.
+        const quota = quotaStatus({
+          repos,
+          config,
+          userId: job.user_id,
+          unlimited: Boolean(payload.isAdmin),
+        });
+        if (!quota.unlimited && quota.remaining <= 0) {
           const retryAfterMs = quota.nextExpiryAt
             ? Math.max(1_000, quota.nextExpiryAt - Date.now())
             : config.quota.windowMs;
@@ -319,6 +333,7 @@ export function createJobWorker({
           requestMessageId: payload.requestMessageId,
           quotedMessageId: payload.quotedMessageId ?? payload.requestMessageId,
           skipRateLimit: Boolean(payload.skipRateLimit),
+          isAdmin: Boolean(payload.isAdmin),
           automatic,
           memberName: payload.memberName ?? null,
           botName: payload.botName ?? null,
@@ -509,6 +524,7 @@ export function createJobWorker({
       config,
       userId: job.user_id,
       jobId: job.id,
+      unlimited: Boolean(payload.isAdmin),
     });
     if (reservation.consumed) {
       return { deduplicated: true, reason: 'quota already consumed' };
@@ -761,6 +777,7 @@ export function createJobWorker({
       config,
       userId: job.user_id,
       jobId: job.id,
+      unlimited: Boolean(payload.isAdmin),
     });
     if (reservation.consumed) return { deduplicated: true, reason: 'quota already consumed' };
 
@@ -918,6 +935,24 @@ export function createJobWorker({
         });
       }
       } catch (error) {
+        if (error instanceof CorruptMediaError) {
+          // A silent video or an unreadable voice note is a user error, not a
+          // queue failure. Notify once and stop without creating a dead letter.
+          if (activeSendClaim?.keys) repos.sends.release(activeSendClaim.keys);
+          logger.warn(
+            { job_id: job.id, err: error.message },
+            'audio sticker skipped because the source cannot be converted',
+          );
+          await notifyUser(
+            job,
+            payload,
+            error.userMessage ?? 'تعذّر استخراج الصوت من هذا الملف. أرسل فيديو بصوت أو رسالة صوتية.',
+            'audio-corrupt',
+            { budgetKind: 'error' },
+          );
+          jobFinished = true;
+          return { skipped: 'corrupt-audio' };
+        }
         // Preparation fails before sendMessage, so the claim can be released
         // safely and the queue can retry without risking a duplicate.
         if (error instanceof SoundStickerPreparationError && activeSendClaim?.keys) {
